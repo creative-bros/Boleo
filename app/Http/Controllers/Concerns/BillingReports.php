@@ -52,7 +52,7 @@ trait BillingReports
         $this->ensureAdmin();
         $data = $request->validate([
             'condominium_profile_id' => ['required', 'integer', 'exists:condominium_profiles,id'],
-            'report' => ['required', Rule::in(['base', 'debtors', 'captured', 'month-payments', 'overdue', 'boleo-maintenance', 'boleo-tags'])],
+            'report' => ['required', Rule::in(['base-excel', 'base', 'debtors', 'captured', 'month-payments', 'overdue', 'boleo-maintenance', 'boleo-tags'])],
             'date' => ['required_if:report,captured', 'nullable', 'date_format:Y-m-d'],
         ]);
         $profile = CondominiumProfile::findOrFail($data['condominium_profile_id']);
@@ -118,6 +118,30 @@ trait BillingReports
             if (! in_array($account->id, $used, true)) {
                 $entries[] = [null, $account];
             }
+        }
+        if ($type === 'base-excel') {
+            $workbookEntries = array_map(fn (array $entry): array => [
+                'unit' => $entry[0], 'account' => $entry[1],
+                'rows' => $this->reportStatementRows($entry[1], $entry[0], $profile)->map(function (array $row): array {
+                    $row['pending_raw'] = $this->statementRowPendingAmount($row);
+
+                    return $row;
+                })->all(),
+            ], $entries);
+            $path = (new \App\Support\BillingWorkbook)->create($workbookEntries);
+
+            return response()->streamDownload(function () use ($path): void {
+                try {
+                    $stream = fopen($path, 'rb');
+                    fpassthru($stream);
+                    fclose($stream);
+                } finally {
+                    @unlink($path);
+                }
+            }, 'Base-'.$profile->id.'-'.now()->format('Y-m-d').'.xlsx', [
+                'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                'Cache-Control' => 'private, no-store',
+            ]);
         }
         $rows = [];
         foreach ($entries as [$unit, $account]) {

@@ -88,7 +88,7 @@ class AccountStatusLetterPdf extends Fpdi
         $this->Ln(18);
         $this->Cell(70, 6, $this->encode('Atentamente,'), 0, 1, 'L');
         $this->SetFont('Arial', 'B', 11);
-        $this->Cell(70, 6, $this->encode($this->profile->admin_name ?: 'Administrador Boleo'), 0, 1, 'L');
+        $this->Cell(70, 6, $this->encode('Administrador'), 0, 1, 'L');
         $this->drawInlineReportSignatureLeft(42);
         $this->SetFont('Arial', '', 10);
         $this->Cell(70, 6, $this->encode('Administración del condominio'), 0, 1, 'L');

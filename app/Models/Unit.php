@@ -11,8 +11,11 @@ class Unit extends Model
 {
     use HasFactory;
 
+    protected $with = ['monthlyFees'];
+
     protected $fillable = [
         'condominium_profile_id',
+        'resident_type',
         'unit_number',
         'tower',
         'sub_tower',
@@ -71,6 +74,19 @@ class Unit extends Model
     public function condominiumProfile(): BelongsTo
     {
         return $this->belongsTo(CondominiumProfile::class);
+    }
+
+    public function monthlyFees(): HasMany
+    {
+        return $this->hasMany(UnitMonthlyFee::class);
+    }
+
+    public function monthlyFeeAt(\Illuminate\Support\Carbon $period): ?float
+    {
+        $fee = $this->monthlyFees->filter(fn ($fee): bool => $fee->effective_from->toDateString() <= $period->format('Y-m-01'))
+            ->sortByDesc(fn ($fee): string => $fee->effective_from->toDateString())->first();
+
+        return $fee ? (float) $fee->amount : null;
     }
 
     public function payments(): HasMany

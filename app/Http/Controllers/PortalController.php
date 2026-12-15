@@ -309,6 +309,11 @@ class PortalController extends Controller
     public function units(): View
     {
         $profile = $this->profile();
+        $explicitProfileId = request()->integer('condominium_profile_id');
+        if ($explicitProfileId > 0) {
+            $profile = CondominiumProfile::findOrFail($explicitProfileId);
+            request()->session()->put('settings_condominium_profile_id', $profile->id);
+        }
         $searchQuery = trim((string) request('q', ''));
         $profileResolvedFromResidentQuery = false;
 
@@ -316,7 +321,8 @@ class PortalController extends Controller
             $searchedProfile = $this->profileFromCondominiumQuery(trim((string) request('condominium')), $profile);
 
             if (
-                $searchQuery !== ''
+                ! $explicitProfileId
+                && $searchQuery !== ''
                 && ! $this->queryIsAmbiguousUnitCode($searchQuery)
                 && (! $searchedProfile || ! $this->profileHasResidentSearchMatch($searchedProfile, $searchQuery))
             ) {
@@ -619,6 +625,9 @@ class PortalController extends Controller
             'units' => $units,
             'residentDirectory' => $residentDirectory,
             'residentSearchResult' => $residentSearchResult,
+            'selectedResidentUnit' => $selectedUnit,
+            'residentCondominiums' => CondominiumProfile::orderBy('commercial_name')->get(),
+            'residentCondominiumId' => $profile->id,
             'residentReportCommands' => $residentReportCommands,
             'selectedImportedAccount' => $selectedImportedAccount,
             'condominiumOverview' => $condominiumOverview,
@@ -662,6 +671,80 @@ class PortalController extends Controller
         return redirect()
             ->to($this->unitsRouteUrl($profile, '#listado-residentes'))
             ->with('status', 'Unidad actualizada correctamente.');
+    }
+
+    public function updateResidentAccount(Request $request, Unit $unit): RedirectResponse
+    {
+        $this->ensureAdmin();
+        $profile = $this->profile();
+        abort_unless((int) $unit->condominium_profile_id === (int) $profile->id, 404);
+        $data = $request->validate([
+            'owner_name' => ['required', 'string', 'max:150'],
+            'owner_phone_primary' => ['nullable', 'string', 'max:40'],
+            'tenant_name' => ['nullable', 'string', 'max:150', 'required_if:resident_type,inquilino'],
+            'tenant_phone_primary' => ['nullable', 'string', 'max:40'],
+            'resident_type' => ['required', Rule::in(['condomino', 'inquilino'])],
+            'monthly_fee' => ['nullable', 'numeric', 'min:0.01'],
+            'effective_month' => ['nullable', 'required_with:monthly_fee', 'date_format:Y-m', 'after_or_equal:2017-01', 'before_or_equal:2100-12'],
+        ]);
+        \Illuminate\Support\Facades\DB::transaction(function () use ($unit, $profile, $data): void {
+            $unit->refresh();
+            $unit->update(collect($data)->only(['owner_name', 'owner_phone_primary', 'tenant_name', 'tenant_phone_primary', 'resident_type'])->all());
+            $accounts = ImportedResidentAccount::where('condominium_profile_id', $profile->id)->where('unit_id', $unit->id)->get();
+            foreach ($accounts as $account) {
+                $payload = $account->raw_payload ?? [];
+                foreach ($payload as $header => $value) {
+                    if (in_array($this->normalizePayloadHeader((string) $header), ['NOMBRE', 'NOMBRE DUENO', 'PROPIETARIO'], true)) {
+                        $payload[$header] = $unit->owner_name;
+                    }
+                }
+                $account->update(['owner_name' => $unit->owner_name, 'raw_payload' => $payload]);
+            }
+            if (! filled($data['monthly_fee'] ?? null)) {
+                return;
+            }
+            $start = Carbon::createFromFormat('!Y-m', $data['effective_month']);
+            $unit->load(['residentReceipts', 'payments', 'monthlyFees']);
+            $account = $this->findImportedAccountForUnit($accounts, $unit);
+            $rows = $this->reportStatementRows($account, $unit, $profile);
+            $oldFee = $this->billingSnapshot($unit, $profile)['fee_amount'] - (float) $unit->extraordinary_fee - (float) $unit->parking_rent - (float) $unit->storage_rent;
+            if ($unit->monthlyFees->isEmpty() && $start->gt(Carbon::parse('2017-01-01'))) {
+                $unit->monthlyFees()->create(['effective_from' => '2017-01-01', 'amount' => max($oldFee, 0)]);
+            }
+            $unit->monthlyFees()->updateOrCreate(['effective_from' => $start->toDateString()], ['amount' => $data['monthly_fee']]);
+            $unit->load('monthlyFees');
+            $next = $unit->monthlyFees->filter(fn ($fee): bool => $fee->effective_from->toDateString() > $start->toDateString())->sortBy(fn ($fee): string => $fee->effective_from->toDateString())->first()?->effective_from;
+            $periods = $rows->filter(fn (array $row): bool => ($row['receipt_type'] ?? 'ordinaria') === 'ordinaria' && filled($row['period_month'] ?? null))
+                ->keyBy(fn (array $row): string => sprintf('%04d-%02d', $row['period_year'], $row['period_month']));
+            $months = $periods->keys()->push($start->format('Y-m'));
+            for ($date = $start->copy(); $date->lte(now()->startOfMonth()); $date->addMonth()) {
+                $months->push($date->format('Y-m'));
+            }
+            $delta = 0.0;
+            foreach ($months->unique()->sort() as $month) {
+                $date = Carbon::createFromFormat('!Y-m', $month);
+                if ($date->lt($start) || ($next && $date->toDateString() >= $next->toDateString())) {
+                    continue;
+                }
+                $row = $periods->get($month);
+                $receipt = $unit->residentReceipts->first(fn ($r): bool => $r->period_year === $date->year && $r->period_month === $date->month);
+                $paid = (float) ($receipt?->amount_paid ?? ($row['paid_raw'] ?? 0));
+                $amount = (float) $data['monthly_fee'];
+                if ($paid > $amount) {
+                    throw ValidationException::withMessages(['monthly_fee' => 'La cuota de '.$month.' no puede ser menor a los abonos registrados ($'.number_format($paid, 2).').']);
+                }
+                $oldPending = $receipt ? max((float) $receipt->amount_due - $paid, 0) : ($row ? $this->statementRowPendingAmount($row) : 0);
+                ResidentReceipt::updateOrCreate([
+                    'unit_id' => $unit->id, 'condominium_profile_id' => $profile->id,
+                    'period_year' => $date->year, 'period_month' => $date->month,
+                ], ['amount_due' => $amount, 'amount_paid' => $paid, 'notes' => $receipt?->notes, 'fee_adjusted' => true]);
+                $delta += max($amount - $paid, 0) - $oldPending;
+            }
+            $this->adjustImportedAccountDebtForUnit($unit, $delta, $profile);
+        });
+
+        return redirect()->to(route('units', ['condominium' => $profile->commercial_name, 'unit' => $unit->id, 'q' => $unit->unit_number]).'#buscador-residentes')
+            ->with('status', 'Residente actualizado. La cuota se aplicó a los recibos desde el mes de vigencia indicado.');
     }
 
     public function destroyUnit(Unit $unit): RedirectResponse
@@ -1651,6 +1734,11 @@ class PortalController extends Controller
             $selectedUnit,
             (float) ($selectedAccountSummary['fee_amount'] ?? 0)
         );
+        $searchReceiptRows = $this->reportStatementRows($selectedImportedAccount, $selectedUnit, $profile);
+        $searchReceiptTotals = collect(['ordinaria', 'extraordinaria'])->mapWithKeys(fn (string $type): array => [
+            $type => round($searchReceiptRows->filter(fn (array $row): bool => ($row['receipt_type'] ?? (filled($row['period_month'] ?? null) ? 'ordinaria' : 'extraordinaria')) === $type)
+                ->sum(fn (array $row): float => $this->statementRowPendingAmount($row)), 2),
+        ]);
         $requestedReceiptYear = request()->integer('receipt_year');
         $selectedUnitReceipts = $selectedUnit
             ? $selectedUnit->residentReceipts
@@ -1846,6 +1934,7 @@ class PortalController extends Controller
             'headline' => 'Módulo de Cobranza',
             'subheadline' => 'Buscador de condominio y departamento, recibos, estados de cuenta y reportes.',
             'residents' => $residents,
+            'searchReceiptTotals' => $searchReceiptTotals,
             'account' => [
                 'name' => $selectedAccountSummary['owner_name'] ?? '',
                 'email' => $selectedAccountSummary['owner_email'] ?? '',
@@ -2042,8 +2131,8 @@ class PortalController extends Controller
             'receipt_year' => ['nullable', 'integer', 'between:2017,2100'],
             'condominium_profile_id' => ['nullable', 'integer', 'exists:condominium_profiles,id'],
             'amount_due' => ['required', 'numeric', 'min:0.01'],
-            'payment_date' => ['required', 'date'],
-            'paid_at' => ['required', 'date'],
+            'payment_date' => \App\Support\PaymentWindow::rules(),
+            'paid_at' => \App\Support\PaymentWindow::rules(),
             'payment_method' => ['required', Rule::in(['transferencia', 'efectivo'])],
             'payment_type' => ['required', Rule::in(['total', 'parcial'])],
             'partial_amount' => ['nullable', 'numeric', 'min:0.01', 'required_if:payment_type,parcial'],
@@ -2060,6 +2149,8 @@ class PortalController extends Controller
                     'payment_type' => 'Este concepto ya no tiene saldo pendiente por aplicar.',
                 ]);
         }
+
+        $this->validatePaymentConfirmation($data, $pendingAmount);
 
         $amount = $data['payment_type'] === 'total'
             ? $pendingAmount
@@ -2348,7 +2439,7 @@ class PortalController extends Controller
 
         if ($context['pending_amount'] <= 0) {
             return redirect()
-                ->to($context['back_url'])
+                ->to($this->receiptActionRedirectUrl($request, $context['back_url']))
                 ->withErrors([
                     'selected_rows' => 'Selecciona al menos un registro con saldo pendiente.',
                 ]);
@@ -2359,6 +2450,8 @@ class PortalController extends Controller
             'subheadline' => 'Captura los datos del pago para abonar los registros seleccionados.',
             'bulkPaymentAction' => route('billing.statement.bulk-apply'),
             'bulkPaymentHiddenFields' => [
+                'summary_account' => $request->integer('summary_account') ?: '',
+                'summary_type' => $request->input('summary_type', ''),
                 'unit' => $context['unit']->id,
                 'account' => $context['account']->id,
                 'receipt_year' => $context['receipt_year'],
@@ -2387,8 +2480,8 @@ class PortalController extends Controller
             'receipt_year' => ['nullable', 'integer', 'between:2017,2100'],
             'condominium_profile_id' => ['nullable', 'integer', 'exists:condominium_profiles,id'],
             'amount_due' => ['required', 'numeric', 'min:0.01'],
-            'payment_date' => ['required', 'date'],
-            'paid_at' => ['required', 'date'],
+            'payment_date' => \App\Support\PaymentWindow::rules(),
+            'paid_at' => \App\Support\PaymentWindow::rules(),
             'payment_method' => ['required', Rule::in(['transferencia', 'efectivo'])],
             'payment_type' => ['required', Rule::in(['total', 'parcial'])],
             'partial_amount' => ['nullable', 'numeric', 'min:0.01', 'required_if:payment_type,parcial'],
@@ -2462,14 +2555,14 @@ class PortalController extends Controller
 
         if ($appliedCount === 0) {
             return redirect()
-                ->to($context['back_url'])
+                ->to($this->receiptActionRedirectUrl($request, $context['back_url']))
                 ->withErrors([
                     'selected_rows' => 'Selecciona al menos un registro con saldo pendiente.',
                 ]);
         }
 
         return redirect()
-            ->to($context['back_url'])
+            ->to($this->receiptActionRedirectUrl($request, $context['back_url']))
             ->with('status', 'Abonos aplicados: '.$appliedCount.' registro(s) por $'.number_format($appliedTotal, 2).'.');
     }
 
@@ -2537,14 +2630,14 @@ class PortalController extends Controller
 
         if ($unappliedCount === 0) {
             return redirect()
-                ->to($context['back_url'])
+                ->to($this->receiptActionRedirectUrl($request, $context['back_url']))
                 ->withErrors([
                     'selected_rows' => 'Selecciona al menos un registro con pago aplicado.',
                 ]);
         }
 
         return redirect()
-            ->to($context['back_url'])
+            ->to($this->receiptActionRedirectUrl($request, $context['back_url']))
             ->with('status', 'Pagos desaplicados: '.$unappliedCount.' registro(s) por $'.number_format($unappliedTotal, 2).'.');
     }
 
@@ -2568,10 +2661,10 @@ class PortalController extends Controller
         ]);
 
         return redirect()
-            ->to(route('billing', [
+            ->to($this->receiptActionRedirectUrl($request, route('billing', [
                 'unit' => $unit->id,
                 'receipt_year' => $data['period_year'],
-            ]).'#recibos-condomino')
+            ]).'#recibos-condomino'))
             ->with('status', 'Recibo del condomino guardado correctamente.');
     }
 
@@ -2625,13 +2718,15 @@ class PortalController extends Controller
 
         foreach ($units as $unit) {
             foreach ($periods as $period) {
+                $scheduledFee = $unit->monthlyFeeAt(Carbon::create($period['period_year'], $period['period_month'], 1));
                 $receipt = ResidentReceipt::query()->firstOrCreate([
                     'condominium_profile_id' => $profile->id,
                     'unit_id' => $unit->id,
                     'period_year' => $period['period_year'],
                     'period_month' => $period['period_month'],
                 ], [
-                    'amount_due' => $period['amount_due'],
+                    'amount_due' => $scheduledFee ?? $period['amount_due'],
+                    'fee_adjusted' => $scheduledFee !== null,
                     'amount_paid' => 0,
                     'notes' => $notes,
                 ]);
@@ -2830,7 +2925,7 @@ class PortalController extends Controller
 
         if ($context['pending_amount'] <= 0) {
             return redirect()
-                ->to($context['back_url'])
+                ->to($this->receiptActionRedirectUrl($request, $context['back_url']))
                 ->withErrors([
                     'receipt_ids' => 'Selecciona al menos un recibo con saldo pendiente.',
                 ]);
@@ -2841,6 +2936,8 @@ class PortalController extends Controller
             'subheadline' => 'Captura los datos del pago para abonar los recibos seleccionados.',
             'bulkPaymentAction' => route('billing.receipts.bulk-apply'),
             'bulkPaymentHiddenFields' => [
+                'summary_account' => $request->integer('summary_account') ?: '',
+                'summary_type' => $request->input('summary_type', ''),
                 'receipt_year' => $context['receipt_year'],
             ],
             'bulkPaymentSelectionField' => 'receipt_ids',
@@ -2863,8 +2960,8 @@ class PortalController extends Controller
             'receipt_ids.*' => ['required', 'integer', 'distinct', 'exists:resident_receipts,id'],
             'receipt_year' => ['nullable', 'integer', 'between:2017,2100'],
             'amount_due' => ['required', 'numeric', 'min:0.01'],
-            'payment_date' => ['required', 'date'],
-            'paid_at' => ['required', 'date'],
+            'payment_date' => \App\Support\PaymentWindow::rules(),
+            'paid_at' => \App\Support\PaymentWindow::rules(),
             'payment_method' => ['required', Rule::in(['transferencia', 'efectivo'])],
             'payment_type' => ['required', Rule::in(['total', 'parcial'])],
             'partial_amount' => ['nullable', 'numeric', 'min:0.01', 'required_if:payment_type,parcial'],
@@ -2904,14 +3001,14 @@ class PortalController extends Controller
 
         if ($appliedCount === 0) {
             return redirect()
-                ->to($context['back_url'])
+                ->to($this->receiptActionRedirectUrl($request, $context['back_url']))
                 ->withErrors([
                     'receipt_ids' => 'Selecciona al menos un recibo con saldo pendiente.',
                 ]);
         }
 
         return redirect()
-            ->to($context['back_url'])
+            ->to($this->receiptActionRedirectUrl($request, $context['back_url']))
             ->with('status', 'Abonos aplicados: '.$appliedCount.' recibo(s) por $'.number_format($appliedTotal, 2).'.');
     }
 
@@ -2942,14 +3039,14 @@ class PortalController extends Controller
 
         if ($unappliedCount === 0) {
             return redirect()
-                ->to($context['back_url'])
+                ->to($this->receiptActionRedirectUrl($request, $context['back_url']))
                 ->withErrors([
                     'receipt_ids' => 'Selecciona al menos un recibo con pago aplicado.',
                 ]);
         }
 
         return redirect()
-            ->to($context['back_url'])
+            ->to($this->receiptActionRedirectUrl($request, $context['back_url']))
             ->with('status', 'Pagos desaplicados: '.$unappliedCount.' recibo(s) por $'.number_format($unappliedTotal, 2).'.');
     }
 
@@ -3012,20 +3109,14 @@ class PortalController extends Controller
         $profile = $this->profileForReceipt($receipt);
 
         $data = $request->validate([
-            'amount_due' => ['nullable', 'numeric', 'min:0.01'],
+            'amount_due' => ['required', 'numeric', 'min:0.01'],
             'notes' => ['nullable', 'string', 'max:5000'],
-            'payment_date' => ['required', 'date'],
-            'paid_at' => ['required', 'date'],
+            'payment_date' => \App\Support\PaymentWindow::rules(),
+            'paid_at' => \App\Support\PaymentWindow::rules(),
             'payment_method' => ['required', Rule::in(['transferencia', 'efectivo'])],
             'payment_type' => ['required', Rule::in(['total', 'parcial'])],
             'partial_amount' => ['nullable', 'numeric', 'min:0.01', 'required_if:payment_type,parcial'],
         ]);
-
-        $receipt->fill([
-            'amount_due' => $data['amount_due'] ?? $receipt->amount_due,
-            'notes' => array_key_exists('notes', $data) ? ($data['notes'] ?? null) : $receipt->notes,
-        ]);
-        $receipt->save();
 
         $pendingAmount = max((float) $receipt->amount_due - (float) $receipt->amount_paid, 0);
 
@@ -3049,6 +3140,9 @@ class PortalController extends Controller
                 'partial_amount' => 'El monto parcial no puede ser mayor al saldo pendiente del recibo.',
             ]);
         }
+
+        $this->validatePaymentConfirmation($data, $pendingAmount);
+        $receipt->notes = $data['notes'] ?? $receipt->notes;
 
         $methodLabel = $data['payment_method'] === 'transferencia' ? 'transferencia' : 'efectivo';
         $typeLabel = $data['payment_type'] === 'total' ? 'total' : 'parcial';
@@ -5646,6 +5740,16 @@ class PortalController extends Controller
     {
         $accountId = $request->integer('summary_account');
         $type = (string) $request->input('summary_type');
+        if (! $accountId) {
+            $refererPath = parse_url((string) $request->headers->get('referer'), PHP_URL_PATH) ?: '';
+            if (preg_match('~/cobranza/cartas/(\d+)/recibos/(ordinarias|extraordinarias)$~', $refererPath, $match)) {
+                $accountId = (int) $match[1];
+                $type = $match[2];
+            }
+        }
+        if ($accountId) {
+            abort_unless(ImportedResidentAccount::where('condominium_profile_id', $this->profile()->id)->whereKey($accountId)->exists(), 404);
+        }
 
         if ($accountId > 0 && in_array($type, ['ordinarias', 'extraordinarias'], true)) {
             return route('billing.receipts-summary', ['account' => $accountId, 'type' => $type]);
@@ -7356,7 +7460,7 @@ class PortalController extends Controller
             $paid = (float) $periodReceipt->amount_paid;
             $pending = max((float) $periodReceipt->amount_due - $paid, 0);
 
-            if (! (bool) ($row['generated'] ?? false) && $pending > $originalPending) {
+            if (! $periodReceipt->fee_adjusted && ! (bool) ($row['generated'] ?? false) && $pending > $originalPending) {
                 return $row;
             }
 
@@ -7497,8 +7601,18 @@ class PortalController extends Controller
         return max((float) ($row['imported_payment_paid_raw'] ?? 0), 0);
     }
 
+    private function validatePaymentConfirmation(array $data, float $pendingAmount): void
+    {
+        if (abs((float) $data['amount_due'] - $pendingAmount) >= 0.005) {
+            throw ValidationException::withMessages([
+                'amount_due' => 'Captura el saldo pendiente exacto. Para abonar menos, selecciona Parcial e indica el monto parcial.',
+            ]);
+        }
+    }
+
     private function bulkPaymentRequestedAmount(array $data, float $pendingAmount): float
     {
+        $this->validatePaymentConfirmation($data, $pendingAmount);
         if (($data['payment_type'] ?? 'total') === 'total') {
             return $pendingAmount;
         }
@@ -7836,6 +7950,8 @@ class PortalController extends Controller
             ? $baseFeeAmount * ((float) $unit->indiviso_percentage / 100)
             : (float) ($unit->ordinary_fee > 0 ? $unit->ordinary_fee : $baseFeeAmount);
 
+        $feeAmount = $unit->monthlyFeeAt($period) ?? $feeAmount;
+
         $feeAmount += (float) $unit->extraordinary_fee;
         $feeAmount += (float) $unit->parking_rent;
         $feeAmount += (float) $unit->storage_rent;
@@ -8101,7 +8217,7 @@ class PortalController extends Controller
     private function defaultAdministrator(): array
     {
         return [
-            'name' => 'Rodolfo Chiquillo Quevedo',
+            'name' => 'Administrador',
             'email' => 'Boleo54@yahoo.com.mx',
             'phone' => '5530707950',
         ];

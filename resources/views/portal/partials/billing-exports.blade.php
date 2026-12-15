@@ -12,6 +12,7 @@
         <label class="field">
             <span>Reporte</span>
             <select class="select-field" name="report" required>
+                <option value="base-excel">Base completa Excel: formato Beatriz Boleo II</option>
                 <option value="base">Base completa: desglose por mes, pagado y adeudo</option>
                 <option value="debtors">Departamentos con adeudo hasta el mes anterior</option>
                 <option value="captured">Pagos capturados en la fecha seleccionada</option>
@@ -25,7 +26,7 @@
             <span>Fecha de captura (para el reporte de pagos capturados)</span>
             <input type="date" name="date" value="{{ now('America/Mexico_City')->toDateString() }}" required>
         </label>
-        <p class="field field--full">Descarga CSV compatible con Excel. El adeudo cierra al mes anterior. La base incluye el mes corriente y recibos futuros identificados fuera del adeudo vencido. Los reportes de vencidos cierran al mes anterior; los de Real de Boleo II usan una cuota base de $1,000. Los reportes especiales usan periodos mensuales identificados; los saldos históricos sin mes se conservan en la base completa. Los pagos del mes usan la fecha de pago; los capturados usan la fecha de registro en el sistema.</p>
-        <div class="form-actions"><button class="button button--primary" type="submit">Descargar reporte CSV</button></div>
+        <p class="field field--full">La base Excel conserva el formato del archivo Beatriz Boleo II y agrega los meses nuevos antes de Total adeudo. Los demás reportes se descargan en CSV compatible con Excel. El adeudo cierra al mes anterior. La base incluye el mes corriente y recibos futuros identificados fuera del adeudo vencido. Los reportes de vencidos cierran al mes anterior; los de Real de Boleo II usan una cuota base de $1,000. Los reportes especiales usan periodos mensuales identificados; los saldos históricos sin mes se conservan en la base completa. Los pagos del mes usan la fecha de pago; los capturados usan la fecha de registro en el sistema.</p>
+        <div class="form-actions"><button class="button button--primary" type="submit">Descargar reporte</button></div>
     </form>
 </section>

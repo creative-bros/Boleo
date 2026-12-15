@@ -25,6 +25,7 @@ Route::middleware('auth')->group(function (): void {
     Route::get('/unidades', [PortalController::class, 'units'])->name('units');
     Route::post('/unidades', [PortalController::class, 'storeUnit'])->name('units.store');
     Route::post('/unidades/importar', [PortalController::class, 'importResidentUnits'])->name('units.import');
+    Route::patch('/unidades/{unit}/residente', [PortalController::class, 'updateResidentAccount'])->name('units.resident.update');
     Route::patch('/unidades/{unit}', [PortalController::class, 'updateUnit'])->name('units.update');
     Route::patch('/unidades/{unit}/estatus', [PortalController::class, 'updateUnitStatus'])->name('units.status');
     Route::patch('/unidades/cuota/modelo', [PortalController::class, 'updateFeeType'])->name('units.fee-type');

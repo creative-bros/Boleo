@@ -572,8 +572,8 @@ class AccountStatusLetterDocx
 
         if ($values['administrador_configurado']) {
             $filled = str_replace([
-                'Rodolfo Chiquillo Quevedo',
                 'Lic. Rodolfo Chiquillo Quevedo.',
+                'Rodolfo Chiquillo Quevedo',
             ], [
                 $values['administrador'],
                 $values['administrador'].'.',
@@ -594,7 +594,7 @@ class AccountStatusLetterDocx
         $department = trim((string) $account->unit_number);
         $unit = trim(collect([$account->tower, $account->unit_number])->filter()->implode(' '));
         $address = $profile->address ?: 'Boleo número 54 Colonia Felipe Pescador, Alcaldía Cuauhtémoc C.P. 06280 en la Ciudad de México';
-        $admin = $profile->admin_name ?: 'Rodolfo Chiquillo Quevedo';
+        $admin = 'Administrador';
 
         return [
             'fecha_larga' => 'Ciudad de México '.$date->format('d').' de '.$month.' del '.$date->format('Y'),
@@ -608,7 +608,7 @@ class AccountStatusLetterDocx
             'saldo' => '$'.number_format((float) $account->total_debt, 2),
             'estatus' => $letterStatus === 'adeudo' ? 'adeudo' : 'no_adeudo',
             'administrador' => $admin,
-            'administrador_configurado' => filled($profile->admin_name),
+            'administrador_configurado' => true,
             'telefono_administrador' => $profile->admin_phone ?: '',
         ];
     }

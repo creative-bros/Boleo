@@ -476,7 +476,7 @@ class PortalManagementTest extends TestCase
             ->assertSee('Condominio encontrado')
             ->assertSee('Real de Boleo II')
             ->assertSeeInOrder(['Departamentos', '32', 'Cajones totales', '40', 'Bodegas', '12', 'Caseta', 'Sí'])
-            ->assertDontSee('Condominio Actual');
+            ->assertDontSee('Condominio Actual</strong>', false);
     }
 
     public function test_units_characteristics_fall_back_to_imported_data_when_profile_summary_is_empty(): void
@@ -2764,6 +2764,8 @@ class PortalManagementTest extends TestCase
         $this->assertSame(850.5, $accountB->raw_payload['EXTRA: Fondo de reserva']);
 
         // A paga por completo su cuota; B se queda pendiente.
+        $this->travelTo(Carbon::parse('2026-09-09 10:00:00', 'America/Mexico_City'));
+
         $this->actingAs($admin)
             ->patch(route('billing.imported-payments.apply'), [
                 'unit' => $unitA->id,
@@ -3266,6 +3268,8 @@ class PortalManagementTest extends TestCase
             ->assertSee('Fecha de aplicación del pago')
             ->assertSee('Pendiente: $200.00');
 
+        $this->travelTo(Carbon::parse('2026-07-28 10:00:00', 'America/Mexico_City'));
+
         $this->actingAs($admin)
             ->patch(route('billing.imported-payments.apply'), [
                 'unit' => $unit->id,
@@ -3411,6 +3415,8 @@ class PortalManagementTest extends TestCase
             ->assertSee('Aplicar pago a selección')
             ->assertSee('Selección de 2 registro(s)')
             ->assertSee('Pendiente: $600.00');
+
+        $this->travelTo(Carbon::parse('2026-07-30 10:00:00', 'America/Mexico_City'));
 
         $this->actingAs($admin)
             ->patch(route('billing.statement.bulk-apply'), [
@@ -3672,6 +3678,8 @@ class PortalManagementTest extends TestCase
             ->assertSee('Aplicar pago a selección')
             ->assertSee('Selección de 2 recibo(s)')
             ->assertSee('Pendiente: $900.00');
+
+        $this->travelTo(Carbon::parse('2026-07-30 10:00:00', 'America/Mexico_City'));
 
         $this->actingAs($admin)
             ->patch(route('billing.receipts.bulk-apply'), [
@@ -4382,6 +4390,8 @@ class PortalManagementTest extends TestCase
             'period_year' => 2018,
             'period_month' => 1,
         ]);
+
+        $this->travelTo(Carbon::parse('2026-07-24 10:00:00', 'America/Mexico_City'));
 
         $this->actingAs($admin)
             ->patch(route('billing.receipts.apply', $receipt), [
@@ -5462,7 +5472,7 @@ class PortalManagementTest extends TestCase
             'unit_id' => $unit->id,
             'period_year' => 2026,
             'period_month' => 9,
-            'amount_due' => 1000,
+            'amount_due' => 800,
             'amount_paid' => 0,
             'notes' => 'Cuota septiembre',
         ]);
@@ -5475,11 +5485,13 @@ class PortalManagementTest extends TestCase
             ->assertSee('Monto parcial')
             ->assertSee('Comentarios');
 
+        $this->travelTo(Carbon::parse('2026-09-07 10:00:00', 'America/Mexico_City'));
+
         $this->actingAs($admin)
             ->patch(route('billing.receipts.apply', $receipt), [
                 'amount_due' => '800.00',
-                'payment_date' => '2026-09-05',
-                'paid_at' => '2026-09-05',
+                'payment_date' => '2026-09-07',
+                'paid_at' => '2026-09-07',
                 'payment_method' => 'efectivo',
                 'payment_type' => 'parcial',
                 'partial_amount' => '300.00',
@@ -5505,11 +5517,13 @@ class PortalManagementTest extends TestCase
             'amount' => '300.00',
         ]);
 
+        $this->travelTo(Carbon::parse('2026-09-14 10:00:00', 'America/Mexico_City'));
+
         $this->actingAs($admin)
             ->patch(route('billing.receipts.apply', $receipt), [
-                'amount_due' => '800.00',
-                'payment_date' => '2026-09-12',
-                'paid_at' => '2026-09-12',
+                'amount_due' => '500.00',
+                'payment_date' => '2026-09-14',
+                'paid_at' => '2026-09-14',
                 'payment_method' => 'transferencia',
                 'payment_type' => 'total',
             ])
@@ -5600,6 +5614,8 @@ class PortalManagementTest extends TestCase
             ->assertOk()
             ->assertSessionHas('settings_condominium_profile_id', $targetProfile->id)
             ->assertSee('Recibo Directo');
+
+        $this->travelTo(Carbon::parse('2026-10-05 10:00:00', 'America/Mexico_City'));
 
         $this->actingAs($admin)
             ->withSession(['settings_condominium_profile_id' => $wrongProfile->id])

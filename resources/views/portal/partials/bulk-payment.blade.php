@@ -28,15 +28,15 @@
 
                 <label class="field">
                     <span>Cantidad a pagar</span>
-                    <input type="number" step="0.01" min="0.01" name="amount_due" value="{{ old('amount_due', number_format((float) $pendingAmount, 2, '.', '')) }}" required readonly>
+                    <input type="number" step="0.01" min="0.01" name="amount_due" data-payment-amount max="{{ number_format((float) $pendingAmount, 2, '.', '') }}" value="{{ old('amount_due') }}" required>
                 </label>
                 <label class="field">
                     <span>Fecha de pago</span>
-                    <input type="date" name="payment_date" value="{{ old('payment_date', now()->toDateString()) }}" required>
+                    <input type="date" name="payment_date" min="{{ \App\Support\PaymentWindow::today()->toDateString() }}" max="{{ \App\Support\PaymentWindow::lastDay()->toDateString() }}" data-payment-date value="{{ old('payment_date', \App\Support\PaymentWindow::today()->toDateString()) }}" required>
                 </label>
                 <label class="field">
                     <span>Fecha de aplicación del pago</span>
-                    <input type="date" name="paid_at" value="{{ old('paid_at', now()->toDateString()) }}" required>
+                    <input type="date" name="paid_at" min="{{ \App\Support\PaymentWindow::today()->toDateString() }}" max="{{ \App\Support\PaymentWindow::lastDay()->toDateString() }}" data-payment-date value="{{ old('paid_at', \App\Support\PaymentWindow::today()->toDateString()) }}" required>
                 </label>
                 <label class="field">
                     <span>Método</span>
@@ -62,7 +62,7 @@
                 </label>
                 <div class="form-actions">
                     <a class="button button--ghost" href="{{ $backUrl }}">Cancelar</a>
-                    <button class="button button--primary" type="submit">Aplicar pago</button>
+                    <button class="button button--primary" type="submit" data-payment-submit disabled>Aplicar pago</button>
                 </div>
             </form>
         </article>
@@ -96,22 +96,5 @@
     </section>
 </section>
 
-<script>
-    document.addEventListener('DOMContentLoaded', () => {
-        const typeSelect = document.querySelector('[data-payment-type]');
-        const partialField = document.querySelector('[data-partial-amount-field]');
 
-        if (!typeSelect || !partialField) {
-            return;
-        }
-
-        const syncPartialField = () => {
-            const isPartial = typeSelect.value === 'parcial';
-            partialField.hidden = !isPartial;
-            partialField.querySelector('input').required = isPartial;
-        };
-
-        typeSelect.addEventListener('change', syncPartialField);
-        syncPartialField();
-    });
-</script>
+@include('portal.partials.payment-validation')

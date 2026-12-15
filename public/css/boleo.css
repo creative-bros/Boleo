@@ -2431,6 +2431,19 @@ details.field summary {
     gap: 10px;
 }
 
+/* Keep receipt totals on a separate row so identity and actions retain their width. */
+.billing-search-result__stats--balances {
+    grid-column: 1 / -1;
+}
+
+.resident-search-result {
+    grid-template-columns: minmax(0, 1fr);
+}
+
+.resident-search-result .billing-search-result__stats {
+    grid-template-columns: repeat(auto-fit, minmax(min(160px, 100%), 1fr));
+}
+
 .billing-search-result__stats span {
     display: grid;
     gap: 3px;

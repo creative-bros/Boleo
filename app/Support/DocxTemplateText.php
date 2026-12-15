@@ -46,8 +46,8 @@ class DocxTemplateText
 
         if ($values['administrador_configurado']) {
             $text = str_replace([
-                'Rodolfo Chiquillo Quevedo',
                 'Lic. Rodolfo Chiquillo Quevedo.',
+                'Rodolfo Chiquillo Quevedo',
             ], [
                 $values['administrador'],
                 $values['administrador'].'.',
@@ -222,8 +222,8 @@ class DocxTemplateText
             'residente' => $account->owner_name,
             'propietario' => $account->owner_name,
             'saldo' => '$'.number_format((float) $account->total_debt, 2),
-            'administrador' => $profile->admin_name ?: 'Administrador Boleo',
-            'administrador_configurado' => filled($profile->admin_name),
+            'administrador' => 'Administrador',
+            'administrador_configurado' => true,
             'telefono_administrador' => $profile->admin_phone ?: '',
             'correo_administrador' => $profile->admin_email ?: '',
         ];

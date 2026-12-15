@@ -20,11 +20,13 @@ class ResidentReceipt extends Model
         'amount_paid',
         'status',
         'notes',
+        'fee_adjusted',
     ];
 
     protected function casts(): array
     {
         return [
+            'fee_adjusted' => 'boolean',
             'period_year' => 'integer',
             'period_month' => 'integer',
             'amount_due' => 'decimal:2',

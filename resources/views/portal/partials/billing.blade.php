@@ -89,6 +89,11 @@
                             <a class="button button--ghost button--small" href="{{ route('billing.letters.unit', array_filter(['unit' => $selectedUnitId, 'month' => request('month')], fn ($value) => filled($value))) }}">Carta</a>
                         @endif
                     </div>
+                    <div class="billing-search-result__stats billing-search-result__stats--balances">
+                        <span><small>Recibos ordinarios · pendiente</small><strong>${{ number_format($searchReceiptTotals['ordinaria'], 2) }}</strong></span>
+                        <span><small>Recibos extraordinarios · pendiente</small><strong>${{ number_format($searchReceiptTotals['extraordinaria'], 2) }}</strong></span>
+                        <span><small>Total de recibos pendiente</small><strong>${{ number_format($searchReceiptTotals->sum(), 2) }}</strong></span>
+                    </div>
                     @if ($hasBillingResidentSearchContext && ! empty($reportCommands))
                         <div class="billing-search-result__actions billing-search-result__actions--reports">
                             @foreach ($reportCommands as $command)

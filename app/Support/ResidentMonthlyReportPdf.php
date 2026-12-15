@@ -133,7 +133,7 @@ class ResidentMonthlyReportPdf extends LetterheadPdf
         $this->MultiCell(0, 6.5, $this->encode('Se adjunta la lista detallada de los gastos realizados del periodo para consulta y seguimiento del residente.'));
 
         $this->Ln(18);
-        $adminName = $this->profile->admin_name ?: 'Administrador Boleo';
+        $adminName = 'Administrador';
         $this->SetFont('Arial', '', 11);
         $this->Cell(0, 6, $this->encode('Atentamente,'), 0, 1, 'C');
         $this->drawInlineReportSignature(42);

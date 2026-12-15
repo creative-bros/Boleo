@@ -26,7 +26,11 @@
             <form class="form-grid" method="GET" action="{{ route('units') }}">
                 <label class="field">
                     <span>Nombre del condominio</span>
-                    <input type="text" name="condominium" value="{{ old('condominium', $condominiumQuery) }}" placeholder="Buscar nombre del condominio">
+                    <select class="select-field" name="condominium_profile_id" required>
+                        @foreach ($residentCondominiums as $option)
+                            <option value="{{ $option->id }}" @selected($residentCondominiumId === $option->id)>{{ $option->commercial_name ?: 'Condominio #'.$option->id }}</option>
+                        @endforeach
+                    </select>
                 </label>
                 <label class="field">
                     <span>Residente, unidad o torre</span>
@@ -79,6 +83,33 @@
                                     <strong>{{ $residentSearchResult['source'] }}</strong>
                                 </span>
                             </div>
+                            @if ($selectedResidentUnit)
+                                <div class="billing-search-result__stats">
+                                    <span><small>Nombre completo</small><strong>{{ $selectedResidentUnit->resident_type === 'inquilino' ? $selectedResidentUnit->tenant_name : $selectedResidentUnit->owner_name }}</strong></span>
+                                    <span><small>Torre / departamento</small><strong>{{ $selectedResidentUnit->tower }} / {{ $selectedResidentUnit->unit_number }}</strong></span>
+                                    <span><small>Teléfono</small><strong>{{ ($selectedResidentUnit->resident_type === 'inquilino' ? $selectedResidentUnit->tenant_phone_primary : $selectedResidentUnit->owner_phone_primary) ?: 'Sin teléfono' }}</strong></span>
+                                    <span><small>Tipo de residente</small><strong>{{ $selectedResidentUnit->resident_type === 'inquilino' ? 'Inquilino' : 'Condómino' }}</strong></span>
+                                    <span><small>Cuota mensual vigente</small><strong>{{ $residentSearchResult['fee'] }}</strong></span>
+                                </div>
+                                @if ($canManage)
+                                    <details class="field--full">
+                                        <summary class="button button--ghost button--small">Gestionar residente y cuota mensual</summary>
+                                        <form class="form-grid" method="POST" action="{{ route('units.resident.update', $selectedResidentUnit) }}">
+                                            @csrf
+                                            @method('PATCH')
+                                            <label class="field"><span>Nombre completo del condómino</span><input name="owner_name" value="{{ old('owner_name', $selectedResidentUnit->owner_name) }}" required></label>
+                                            <label class="field"><span>Teléfono del condómino</span><input name="owner_phone_primary" value="{{ old('owner_phone_primary', $selectedResidentUnit->owner_phone_primary) }}"></label>
+                                            <label class="field"><span>Tipo de residente</span><select class="select-field" name="resident_type" required><option value="condomino" @selected(old('resident_type', $selectedResidentUnit->resident_type) === 'condomino')>Condómino</option><option value="inquilino" @selected(old('resident_type', $selectedResidentUnit->resident_type) === 'inquilino')>Inquilino</option></select></label>
+                                            <label class="field"><span>Nombre completo del inquilino</span><input name="tenant_name" value="{{ old('tenant_name', $selectedResidentUnit->tenant_name) }}"></label>
+                                            <label class="field"><span>Teléfono del inquilino</span><input name="tenant_phone_primary" value="{{ old('tenant_phone_primary', $selectedResidentUnit->tenant_phone_primary) }}"></label>
+                                            <label class="field"><span>Nueva cuota mensual ordinaria</span><input type="number" name="monthly_fee" step="0.01" min="0.01" value="{{ old('monthly_fee') }}" placeholder="Sin cambio"></label>
+                                            <label class="field"><span>Mes de inicio de vigencia</span><input type="month" name="effective_month" min="2017-01" max="2100-12" value="{{ old('effective_month', now()->format('Y-m')) }}"></label>
+                                            <p class="field--full">La cuota actualiza los recibos desde el mes indicado y conserva los abonos. Deja la nueva cuota vacía para cambiar solo los datos del residente.</p>
+                                            <div class="form-actions"><button class="button button--primary" type="submit">Guardar residente y actualizar recibos</button></div>
+                                        </form>
+                                    </details>
+                                @endif
+                            @endif
                             <div class="billing-search-result__actions">
                                 <a class="button button--primary button--small" href="{{ route('billing', $residentResultRouteParams) }}">Ver cuenta</a>
                                 @if ($canManage && $residentSearchResult['unit_id'])
