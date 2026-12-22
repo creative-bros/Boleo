@@ -39,6 +39,15 @@ class AppServiceProvider extends ServiceProvider
             Limit::perHour(5)->by('recovery-account:'.$accountKey($request)),
         ]);
 
+        $residentAccountKey = static fn (Request $request): string => hash('sha256', mb_strtolower(trim(
+            $request->input('condominium_profile_id').'|'.$request->input('unit_number')
+        )));
+
+        RateLimiter::for('resident-login', fn (Request $request) => [
+            Limit::perMinute(20)->by('resident-login-ip:'.$request->ip()),
+            Limit::perMinute(5)->by('resident-login-account:'.$residentAccountKey($request)),
+        ]);
+
         if ($this->app->environment('production')) {
             URL::forceScheme('https');
         }

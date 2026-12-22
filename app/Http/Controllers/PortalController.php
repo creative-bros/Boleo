@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Controllers\Concerns\BillingReports;
+use App\Http\Controllers\Concerns\PaymentProofs;
 use App\Models\Amenity;
 use App\Models\AmenityReservation;
 use App\Models\AssemblyMinute;
@@ -12,6 +13,7 @@ use App\Models\ImportedResidentAccount;
 use App\Models\MaintenanceExpense;
 use App\Models\MaintenanceTask;
 use App\Models\Payment;
+use App\Models\PaymentProof;
 use App\Models\Provider;
 use App\Models\QuoteRequest;
 use App\Models\ResidentReceipt;
@@ -48,6 +50,7 @@ use ZipArchive;
 class PortalController extends Controller
 {
     use BillingReports;
+    use PaymentProofs;
 
     public function login(): View
     {
@@ -5275,6 +5278,13 @@ class PortalController extends Controller
                 'section' => 'Vista general',
                 'items' => [
                     ['key' => 'dashboard', 'label' => 'Dashboard', 'route' => 'dashboard', 'description' => 'Resumen general'],
+                    [
+                        'key' => 'accept-payments',
+                        'label' => 'Aceptar pagos',
+                        'route' => 'accept-payments',
+                        'description' => 'Comprobantes de residentes',
+                        'badge' => PaymentProof::query()->where('status', PaymentProof::STATUS_PENDIENTE)->count(),
+                    ],
                 ],
             ],
             [

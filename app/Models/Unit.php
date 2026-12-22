@@ -6,9 +6,11 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Laravel\Sanctum\HasApiTokens;
 
 class Unit extends Model
 {
+    use HasApiTokens;
     use HasFactory;
 
     protected $with = ['monthlyFees'];
@@ -97,5 +99,10 @@ class Unit extends Model
     public function residentReceipts(): HasMany
     {
         return $this->hasMany(ResidentReceipt::class);
+    }
+
+    public function paymentProofs(): HasMany
+    {
+        return $this->hasMany(PaymentProof::class);
     }
 }

@@ -1,0 +1,148 @@
+@php
+    use App\Models\PaymentProof;
+
+    $statusLabels = [
+        PaymentProof::STATUS_PENDIENTE => 'Pendiente',
+        PaymentProof::STATUS_APLICADO => 'Aplicado',
+    ];
+
+    $statusBadges = [
+        PaymentProof::STATUS_PENDIENTE => 'badge--warning',
+        PaymentProof::STATUS_APLICADO => 'badge--success',
+    ];
+@endphp
+
+<section class="section-stack">
+    <div class="section-intro">
+        <div>
+            <p class="section-intro__eyebrow">App de residentes</p>
+            <h3 class="section-intro__title">Comprobantes de pago recibidos</h3>
+        </div>
+        <p class="section-intro__note">Cada comprobante que un residente sube desde la app aparece aquí para revisión antes de aplicarse en Finanzas.</p>
+    </div>
+
+    <section class="stats-grid stats-grid--three">
+        @foreach ($summary as $item)
+            <article class="stat-card stat-card--{{ $item['tone'] }}">
+                <span>{{ $item['label'] }}</span>
+                <strong>{{ $item['value'] }}</strong>
+                <small>{{ $item['meta'] }}</small>
+            </article>
+        @endforeach
+    </section>
+</section>
+
+<section class="section-stack">
+    <div class="section-intro">
+        <div>
+            <p class="section-intro__eyebrow">Filtro</p>
+            <h3 class="section-intro__title">Estatus de los comprobantes</h3>
+        </div>
+    </div>
+
+    <section class="panel">
+        <form class="form-grid" method="GET" action="{{ route('accept-payments') }}">
+            <label class="field">
+                <span>Estatus</span>
+                <select name="status" class="select-field">
+                    <option value="pendiente" @selected($statusFilter === 'pendiente')>Pendientes</option>
+                    <option value="aplicado" @selected($statusFilter === 'aplicado')>Aplicados</option>
+                    <option value="all" @selected($statusFilter === 'all')>Todos</option>
+                </select>
+            </label>
+            <div class="form-actions">
+                <button class="button button--primary" type="submit">Aplicar filtro</button>
+            </div>
+        </form>
+    </section>
+</section>
+
+<section class="section-stack">
+    <div class="section-intro">
+        <div>
+            <p class="section-intro__eyebrow">Comprobantes</p>
+            <h3 class="section-intro__title">Detalle</h3>
+        </div>
+        <p class="section-intro__note">{{ $proofs->count() }} resultado(s) en la vista actual.</p>
+    </div>
+
+    @if ($proofs->isEmpty())
+        <section class="panel">
+            <div class="empty-state empty-state--large">
+                <strong>No hay comprobantes para mostrar</strong>
+                <p>Cuando un residente suba un pago desde la app, aparecerá aquí para que lo revises y lo apliques en Finanzas.</p>
+            </div>
+        </section>
+    @else
+        <section class="quote-request-list">
+            @foreach ($proofs as $proof)
+                @php
+                    $statusLabel = $statusLabels[$proof->status] ?? $proof->status;
+                    $statusBadge = $statusBadges[$proof->status] ?? 'badge--neutral';
+                    $unitLabel = trim(($proof->unit?->tower ?: '').' '.$proof->unit?->unit_number);
+                @endphp
+
+                <article class="quote-request-card">
+                    <div class="quote-request-card__header">
+                        <div>
+                            <p class="section-intro__eyebrow">{{ $proof->condominiumProfile?->commercial_name ?: 'Condominio sin nombre' }}</p>
+                            <h3>Depto. {{ $unitLabel ?: 'Sin número' }}</h3>
+                            <span>{{ $proof->unit?->owner_name ?: 'Residente sin nombre' }}</span>
+                        </div>
+                        <div class="quote-request-card__actions">
+                            <span class="badge {{ $statusBadge }}">{{ $statusLabel }}</span>
+                            <a
+                                class="button button--ghost button--small"
+                                href="{{ route('accept-payments.file', $proof) }}"
+                                target="_blank"
+                                rel="noopener"
+                            >Ver comprobante</a>
+                        </div>
+                    </div>
+
+                    <div class="quote-request-meta">
+                        <div>
+                            <span>Tipo de archivo</span>
+                            <strong>{{ strtoupper($proof->file_type) }}</strong>
+                            <small>Recibido {{ optional($proof->submitted_at)->format('d/m/Y H:i') }}</small>
+                        </div>
+                        @if ($proof->resident_notes)
+                            <div>
+                                <span>Nota del residente</span>
+                                <strong>{{ $proof->resident_notes }}</strong>
+                            </div>
+                        @endif
+                        @if ($proof->status === PaymentProof::STATUS_APLICADO)
+                            <div>
+                                <span>Folio aplicado</span>
+                                <strong>{{ $proof->folio }}</strong>
+                                <small>
+                                    Por {{ $proof->appliedBy?->name ?? 'usuario no disponible' }}
+                                    el {{ optional($proof->applied_at)->format('d/m/Y H:i') }}
+                                </small>
+                            </div>
+                        @endif
+                    </div>
+
+                    @if ($canManage && $proof->status === PaymentProof::STATUS_PENDIENTE)
+                        <form class="quote-decision-form" method="POST" action="{{ route('accept-payments.apply', $proof) }}">
+                            @csrf
+                            @method('PATCH')
+                            <label class="field">
+                                <span>Folio</span>
+                                <input type="text" name="folio" maxlength="100" placeholder="Folio del pago" required>
+                            </label>
+                            <label class="field">
+                                <span>Notas (opcional)</span>
+                                <textarea name="admin_notes" rows="2" maxlength="2000" placeholder="Opcional"></textarea>
+                            </label>
+                            <button class="button button--success" type="submit">
+                                Aplicar pago
+                            </button>
+                        </form>
+                    @endif
+                </article>
+            @endforeach
+        </section>
+    @endif
+</section>
