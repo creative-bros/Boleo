@@ -4,12 +4,12 @@ import {
   ActivityIndicator,
   Pressable,
   RefreshControl,
-  SafeAreaView,
   ScrollView,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { apiRequest } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { colors, fonts } from '../theme';
