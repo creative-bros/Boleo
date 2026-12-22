@@ -26,6 +26,35 @@ class AuthController extends Controller
         return response()->json(['condominios' => $condominios]);
     }
 
+    public function debugUnit(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'condominium_profile_id' => ['required', 'integer'],
+            'identifier' => ['required', 'string'],
+        ]);
+
+        $identifier = trim($data['identifier']);
+
+        $unit = Unit::query()
+            ->where('condominium_profile_id', $data['condominium_profile_id'])
+            ->where(function ($query) use ($identifier): void {
+                $query->where('unit_number', $identifier)
+                    ->orWhereRaw('LOWER(owner_name) = ?', [mb_strtolower($identifier)])
+                    ->orWhereRaw('LOWER(tenant_name) = ?', [mb_strtolower($identifier)]);
+            })
+            ->first();
+
+        return response()->json([
+            'unit_found' => (bool) $unit,
+            'unit_number' => $unit?->unit_number,
+            'owner_name' => $unit?->owner_name,
+            'phones_registered' => $unit ? count(array_filter([
+                $unit->owner_phone_primary, $unit->owner_phone_secondary,
+                $unit->tenant_phone_primary, $unit->tenant_phone_secondary,
+            ])) : 0,
+        ]);
+    }
+
     public function login(Request $request): JsonResponse
     {
         $data = $request->validate([
