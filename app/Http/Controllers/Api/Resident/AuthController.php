@@ -13,8 +13,9 @@ class AuthController extends Controller
 {
     public function condominiums(): JsonResponse
     {
-        $condominios = CondominiumProfile::query()
-            ->get(['id', 'commercial_name'])
+        $all = CondominiumProfile::query()->get(['id', 'commercial_name']);
+
+        $condominios = $all
             ->filter(fn (CondominiumProfile $profile): bool => trim((string) $profile->commercial_name) !== '')
             ->sortBy(fn (CondominiumProfile $profile): string => $profile->commercial_name)
             ->map(fn (CondominiumProfile $profile): array => [
@@ -23,7 +24,14 @@ class AuthController extends Controller
             ])
             ->values();
 
-        return response()->json(['condominios' => $condominios]);
+        return response()->json([
+            'condominios' => $condominios,
+            '_debug_total_rows' => $all->count(),
+            '_debug_sample' => $all->take(5)->map(fn (CondominiumProfile $p): array => [
+                'id' => $p->id,
+                'raw' => $p->commercial_name,
+            ])->values(),
+        ]);
     }
 
     public function login(Request $request): JsonResponse
