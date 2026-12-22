@@ -27,9 +27,10 @@ class AuthController extends Controller
         return response()->json([
             'condominios' => $condominios,
             '_debug_total_rows' => $all->count(),
-            '_debug_sample' => $all->take(5)->map(fn (CondominiumProfile $p): array => [
+            '_debug_sample' => $all->map(fn (CondominiumProfile $p): array => [
                 'id' => $p->id,
                 'raw' => $p->commercial_name,
+                'len' => strlen((string) $p->commercial_name),
             ])->values(),
         ]);
     }
