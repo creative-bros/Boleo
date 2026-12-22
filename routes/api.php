@@ -17,7 +17,6 @@ Route::prefix('v1/resident')
     ->name('api.resident.')
     ->group(function (): void {
         Route::get('/condominios', [AuthController::class, 'condominiums'])->name('condominiums');
-        Route::get('/_debug-unit', [AuthController::class, 'debugUnit'])->name('debug-unit');
         Route::post('/login', [AuthController::class, 'login'])
             ->middleware('throttle:resident-login')
             ->name('login');
