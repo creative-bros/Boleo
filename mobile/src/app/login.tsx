@@ -40,8 +40,8 @@ export default function LoginScreen() {
   const selectedCondominio = condominios.find((item) => item.id === condominioId);
 
   const handleSubmit = async () => {
-    if (!condominioId || !unitNumber.trim() || !phone.trim()) {
-      setError('Completa el condominio, el número de departamento (o tu nombre) y tu teléfono.');
+    if (!condominioId || !unitNumber.trim()) {
+      setError('Completa el condominio y el número de departamento (o tu nombre).');
       return;
     }
 
@@ -102,7 +102,7 @@ export default function LoginScreen() {
               autoCapitalize="words"
             />
 
-            <Text style={styles.label}>Número de teléfono</Text>
+            <Text style={styles.label}>Número de teléfono (opcional por ahora)</Text>
             <TextInput
               style={styles.input}
               value={phone}

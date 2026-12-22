@@ -31,10 +31,10 @@ class AuthController extends Controller
         $data = $request->validate([
             'condominium_profile_id' => ['required', 'integer', 'exists:condominium_profiles,id'],
             'unit_number' => ['required', 'string', 'max:50'],
-            'phone' => ['required', 'string', 'max:40'],
+            'phone' => ['nullable', 'string', 'max:40'],
         ]);
 
-        $phone = $this->normalizePhone($data['phone']);
+        $phone = $this->normalizePhone((string) ($data['phone'] ?? ''));
         $identifier = trim($data['unit_number']);
 
         $unit = Unit::query()
@@ -53,7 +53,12 @@ class AuthController extends Controller
             $this->normalizePhone((string) $unit->tenant_phone_secondary),
         ]) : [];
 
-        if (! $unit || $phone === '' || ! in_array($phone, $candidatePhones, true)) {
+        // TEMPORAL: mientras no haya teléfonos reales capturados, una unidad sin
+        // ningún teléfono en archivo se deja pasar sin validarlo. Quitar esta
+        // excepción en cuanto se importen los teléfonos reales de residentes.
+        $phoneRequired = $candidatePhones !== [];
+
+        if (! $unit || ($phoneRequired && ! in_array($phone, $candidatePhones, true))) {
             throw ValidationException::withMessages([
                 'phone' => 'Los datos no coinciden con ningún residente registrado.',
             ]);

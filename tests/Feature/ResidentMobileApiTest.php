@@ -46,6 +46,27 @@ class ResidentMobileApiTest extends TestCase
         $response->assertOk()->assertJsonStructure(['token', 'unit' => ['id', 'unit_number', 'condominium']]);
     }
 
+    public function test_resident_can_log_in_without_phone_when_unit_has_none_on_file(): void
+    {
+        $unitWithoutPhone = Unit::create([
+            'condominium_profile_id' => $this->profile->id,
+            'tower' => 'B',
+            'unit_number' => '403',
+            'unit_type' => 'Departamento',
+            'owner_name' => 'Victor Manuel Velez Resendiz',
+            'ordinary_fee' => 500,
+            'fee' => 500,
+            'status' => 'Al corriente',
+        ]);
+
+        $response = $this->postJson('/api/v1/resident/login', [
+            'condominium_profile_id' => $this->profile->id,
+            'unit_number' => '403',
+        ]);
+
+        $response->assertOk()->assertJsonPath('unit.id', $unitWithoutPhone->id);
+    }
+
     public function test_resident_can_log_in_with_owner_name_instead_of_unit_number(): void
     {
         $response = $this->postJson('/api/v1/resident/login', [
