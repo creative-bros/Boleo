@@ -139,8 +139,11 @@
             </div>
 
             @php
-                $showReceiptCreator = old('period') !== null;
+                $receiptCreatorMode = old('receipt_mode', 'single');
+                $showReceiptCreator = old('receipt_mode') !== null;
                 $receiptDefaultPeriod = old('period', $condominiumReceiptDefaultPeriod);
+                $receiptRangeStart = old('start_period', $condominiumReceiptDefaultPeriod);
+                $receiptRangeEnd = old('end_period', $condominiumReceiptDefaultPeriod);
                 $condominiumReceiptAmountValue = old('condominium_amount_due', $condominiumReceiptDefaultAmount);
                 $receiptUnitMode = old('unit_selection', 'all');
                 $receiptDeleteMode = old('delete_mode', 'single');
@@ -169,8 +172,23 @@
                         </select>
                     </label>
                     <label class="field">
+                        <span>Selección</span>
+                        <select class="select-field" name="receipt_mode" data-condominium-receipt-mode required>
+                            <option value="single" @selected($receiptCreatorMode === 'single')>Un mes</option>
+                            <option value="range" @selected($receiptCreatorMode === 'range')>Varios meses</option>
+                        </select>
+                    </label>
+                    <label class="field" data-condominium-receipt-single @if ($receiptCreatorMode !== 'single') hidden @endif>
                         <span>Periodo</span>
-                        <input type="month" name="period" value="{{ $receiptDefaultPeriod }}" required>
+                        <input type="month" name="period" value="{{ $receiptDefaultPeriod }}" @disabled($receiptCreatorMode !== 'single') required>
+                    </label>
+                    <label class="field" data-condominium-receipt-range @if ($receiptCreatorMode !== 'range') hidden @endif>
+                        <span>Periodo inicial</span>
+                        <input type="month" name="start_period" value="{{ $receiptRangeStart }}" @disabled($receiptCreatorMode !== 'range') required>
+                    </label>
+                    <label class="field" data-condominium-receipt-range @if ($receiptCreatorMode !== 'range') hidden @endif>
+                        <span>Periodo final</span>
+                        <input type="month" name="end_period" value="{{ $receiptRangeEnd }}" @disabled($receiptCreatorMode !== 'range') required>
                     </label>
                     <label class="field">
                         <span>Monto</span>
@@ -184,7 +202,7 @@
 
                 <div class="unit-selection-field" data-unit-selection-field>
                     <label class="field">
-                        <span>Selección</span>
+                        <span>Departamentos</span>
                         <select class="select-field" name="unit_selection" data-unit-selection-mode required>
                             <option value="all" @selected($receiptUnitMode !== 'select')>Agregar a todos los departamentos</option>
                             <option value="select" @selected($receiptUnitMode === 'select')>Seleccionar departamentos</option>
@@ -315,7 +333,7 @@
 
                 <div class="unit-selection-field" data-unit-selection-field>
                     <label class="field">
-                        <span>Selección</span>
+                        <span>Departamentos</span>
                         <select class="select-field" name="unit_selection" data-unit-selection-mode required>
                             <option value="all" @selected($extraUnitMode !== 'select')>Agregar a todos los departamentos</option>
                             <option value="select" @selected($extraUnitMode === 'select')>Seleccionar departamentos</option>

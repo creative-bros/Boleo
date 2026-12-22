@@ -91,14 +91,40 @@
                 const openButton = section?.querySelector('[data-condominium-receipt-open]');
                 const closeButton = form.querySelector('[data-condominium-receipt-close]');
                 const deleteForm = section?.querySelector('[data-condominium-receipt-delete-form]');
+                const modeSelect = form.querySelector('[data-condominium-receipt-mode]');
+                const singleFields = Array.from(form.querySelectorAll('[data-condominium-receipt-single]'));
+                const rangeFields = Array.from(form.querySelectorAll('[data-condominium-receipt-range]'));
+                const syncPeriodMode = () => {
+                    const mode = modeSelect?.value || 'single';
+
+                    singleFields.forEach((field) => {
+                        const disabled = mode !== 'single';
+                        field.hidden = disabled;
+                        field.querySelectorAll('input, select, textarea').forEach((input) => {
+                            input.disabled = disabled;
+                        });
+                    });
+
+                    rangeFields.forEach((field) => {
+                        const disabled = mode !== 'range';
+                        field.hidden = disabled;
+                        field.querySelectorAll('input, select, textarea').forEach((input) => {
+                            input.disabled = disabled;
+                        });
+                    });
+                };
 
                 openButton?.addEventListener('click', () => {
                     form.hidden = false;
                     if (deleteForm) {
                         deleteForm.hidden = true;
                     }
+                    syncPeriodMode();
                     form.querySelector('select, input')?.focus();
                 });
+
+                modeSelect?.addEventListener('change', syncPeriodMode);
+                syncPeriodMode();
 
                 closeButton?.addEventListener('click', () => {
                     form.hidden = true;
