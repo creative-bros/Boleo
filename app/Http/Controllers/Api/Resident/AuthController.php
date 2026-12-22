@@ -35,10 +35,15 @@ class AuthController extends Controller
         ]);
 
         $phone = $this->normalizePhone($data['phone']);
+        $identifier = trim($data['unit_number']);
 
         $unit = Unit::query()
             ->where('condominium_profile_id', $data['condominium_profile_id'])
-            ->where('unit_number', trim($data['unit_number']))
+            ->where(function ($query) use ($identifier): void {
+                $query->where('unit_number', $identifier)
+                    ->orWhereRaw('LOWER(owner_name) = ?', [mb_strtolower($identifier)])
+                    ->orWhereRaw('LOWER(tenant_name) = ?', [mb_strtolower($identifier)]);
+            })
             ->first();
 
         $candidatePhones = $unit ? array_filter([

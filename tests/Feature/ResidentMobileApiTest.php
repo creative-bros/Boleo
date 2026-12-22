@@ -46,6 +46,17 @@ class ResidentMobileApiTest extends TestCase
         $response->assertOk()->assertJsonStructure(['token', 'unit' => ['id', 'unit_number', 'condominium']]);
     }
 
+    public function test_resident_can_log_in_with_owner_name_instead_of_unit_number(): void
+    {
+        $response = $this->postJson('/api/v1/resident/login', [
+            'condominium_profile_id' => $this->profile->id,
+            'unit_number' => 'marina aranda de la cruz',
+            'phone' => '5512345678',
+        ]);
+
+        $response->assertOk()->assertJsonStructure(['token', 'unit' => ['id', 'unit_number', 'condominium']]);
+    }
+
     public function test_resident_login_fails_with_wrong_phone(): void
     {
         $response = $this->postJson('/api/v1/resident/login', [

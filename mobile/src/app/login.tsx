@@ -41,7 +41,7 @@ export default function LoginScreen() {
 
   const handleSubmit = async () => {
     if (!condominioId || !unitNumber.trim() || !phone.trim()) {
-      setError('Completa el condominio, el número de departamento y tu teléfono.');
+      setError('Completa el condominio, el número de departamento (o tu nombre) y tu teléfono.');
       return;
     }
 
@@ -92,14 +92,14 @@ export default function LoginScreen() {
               </Text>
             </Pressable>
 
-            <Text style={styles.label}>Número de departamento</Text>
+            <Text style={styles.label}>Número de departamento o tu nombre</Text>
             <TextInput
               style={styles.input}
               value={unitNumber}
               onChangeText={setUnitNumber}
-              placeholder="Ej. 103"
+              placeholder="Ej. 103 o Juan Pérez"
               placeholderTextColor={colors.muted}
-              autoCapitalize="characters"
+              autoCapitalize="words"
             />
 
             <Text style={styles.label}>Número de teléfono</Text>
