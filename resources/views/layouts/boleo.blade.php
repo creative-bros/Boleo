@@ -420,6 +420,58 @@
                 });
                 syncToggleState();
             });
+
+            const logoutForm = document.querySelector('[data-logout-form]');
+
+            if (logoutForm) {
+                const INACTIVITY_LIMIT_MS = 15 * 60 * 1000;
+                const WARNING_BEFORE_MS = 60 * 1000;
+                let warningTimer = null;
+                let warningOpen = false;
+
+                const doLogout = () => {
+                    logoutForm.submit();
+                };
+
+                const showInactivityWarning = () => {
+                    warningOpen = true;
+                    Swal.fire({
+                        title: 'Tu sesión está por cerrar',
+                        text: 'Por inactividad, tu sesión se cerrará en 1 minuto.',
+                        icon: 'warning',
+                        confirmButtonText: 'Seguir conectado',
+                        confirmButtonColor: '#1f5c4f',
+                        showCancelButton: false,
+                        allowOutsideClick: false,
+                        allowEscapeKey: false,
+                        timer: WARNING_BEFORE_MS,
+                        timerProgressBar: true,
+                    }).then((result) => {
+                        warningOpen = false;
+
+                        if (result.isConfirmed) {
+                            scheduleInactivityWarning();
+                        } else {
+                            doLogout();
+                        }
+                    });
+                };
+
+                const scheduleInactivityWarning = () => {
+                    clearTimeout(warningTimer);
+                    warningTimer = setTimeout(showInactivityWarning, INACTIVITY_LIMIT_MS - WARNING_BEFORE_MS);
+                };
+
+                ['mousemove', 'mousedown', 'keydown', 'scroll', 'touchstart'].forEach((eventName) => {
+                    document.addEventListener(eventName, () => {
+                        if (!warningOpen) {
+                            scheduleInactivityWarning();
+                        }
+                    }, { passive: true });
+                });
+
+                scheduleInactivityWarning();
+            }
         });
     </script>
 </body>

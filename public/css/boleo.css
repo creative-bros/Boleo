@@ -773,8 +773,7 @@ textarea {
     justify-content: center;
     min-height: min(60vh, 520px);
     padding: 48px;
-    background: var(--panel);
-    border: 1px solid rgba(226, 232, 243, 0.72);
+    background: linear-gradient(160deg, #123a8f, #0c2a66);
     border-radius: var(--radius);
     box-shadow: var(--shadow);
 }

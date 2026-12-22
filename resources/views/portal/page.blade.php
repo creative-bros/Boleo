@@ -76,11 +76,13 @@
             </nav>
 
             <header class="topbar">
-                <div>
-                    <p class="eyebrow">Boleo Suite</p>
-                    <h2>{{ $headline }}</h2>
-                    <p>{{ $subheadline }}</p>
-                </div>
+                @unless ($page === 'dashboard')
+                    <div>
+                        <p class="eyebrow">Boleo Suite</p>
+                        <h2>{{ $headline }}</h2>
+                        <p>{{ $subheadline }}</p>
+                    </div>
+                @endunless
 
                 <div class="topbar__actions">
                     <form method="GET" action="{{ url()->current() }}" class="search-form">

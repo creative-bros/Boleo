@@ -77,9 +77,22 @@ class PortalManagementTest extends TestCase
             ->get(route('dashboard'))
             ->assertOk()
             ->assertSee('dashboard-brand__logo', false)
-            ->assertSee('logo-positive.png', false)
+            ->assertSee('logo-white-transparent.png', false)
+            ->assertDontSee('Estado de la Comunidad')
             ->assertDontSee('Módulos conectados')
             ->assertDontSee('Distribucion Presupuestaria');
+    }
+
+    public function test_authenticated_pages_include_the_inactivity_auto_logout_script(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+
+        $this->actingAs($admin)
+            ->get(route('dashboard'))
+            ->assertOk()
+            ->assertSee('data-logout-form', false)
+            ->assertSee('Tu sesión está por cerrar')
+            ->assertSee('scheduleInactivityWarning', false);
     }
 
     public function test_missing_session_profile_uses_existing_named_profile_without_creating_empty_profile(): void
