@@ -5,20 +5,20 @@ use Illuminate\Support\Facades\Route;
 
 Route::middleware('guest')->group(function (): void {
     Route::get('/', [PortalController::class, 'login'])->name('login');
-    Route::post('/acceder', [PortalController::class, 'authenticate'])->name('authenticate');
+    Route::post('/acceder', [PortalController::class, 'authenticate'])->middleware('throttle:login')->name('authenticate');
     Route::get('/crear-cuenta', [PortalController::class, 'register'])->name('register');
-    Route::post('/crear-cuenta', [PortalController::class, 'storeRegister'])->name('register.store');
+    Route::post('/crear-cuenta', [PortalController::class, 'storeRegister'])->middleware('throttle:6,1')->name('register.store');
     Route::get('/recuperar-contrasena', [PortalController::class, 'forgotPassword'])->name('password.request');
-    Route::post('/recuperar-contrasena', [PortalController::class, 'sendRecoveryMessage'])->name('password.email');
+    Route::post('/recuperar-contrasena', [PortalController::class, 'sendRecoveryMessage'])->middleware('throttle:recovery')->name('password.email');
     Route::get('/restablecer-contrasena/{token}', [PortalController::class, 'showResetPassword'])->name('password.reset');
-    Route::post('/restablecer-contrasena', [PortalController::class, 'resetPassword'])->name('password.update');
+    Route::post('/restablecer-contrasena', [PortalController::class, 'resetPassword'])->middleware('throttle:6,1')->name('password.update');
 });
 
 Route::get('/documentos/condominio/{profile}/{type}', [PortalController::class, 'publicSettingsDocument'])
     ->middleware('signed:relative')
     ->name('public.settings.documents.show');
 
-Route::middleware('auth')->group(function (): void {
+Route::middleware(['auth', 'auth.session', 'portal.access'])->group(function (): void {
     Route::post('/salir', [PortalController::class, 'logout'])->name('logout');
 
     Route::get('/dashboard', [PortalController::class, 'dashboard'])->name('dashboard');
@@ -65,6 +65,7 @@ Route::middleware('auth')->group(function (): void {
     Route::delete('/cobranza/recibos/condominio', [PortalController::class, 'deleteCondominiumResidentReceiptMonth'])->name('billing.receipts.condominium.delete-month');
     Route::post('/cobranza/recibos/condominio/extraordinaria', [PortalController::class, 'storeCondominiumExtraordinaryReceipt'])->name('billing.receipts.condominium.extraordinaria.store');
     Route::delete('/cobranza/recibos/condominio/extraordinaria', [PortalController::class, 'deleteCondominiumExtraordinaryReceipt'])->name('billing.receipts.condominium.extraordinaria.delete');
+    Route::get('/cobranza/recibos/condominio/{profile}/unidades', [PortalController::class, 'condominiumUnitsForReceiptsJson'])->name('billing.receipts.condominium.units');
     Route::get('/cobranza/recibos/periodo', [PortalController::class, 'showApplyPeriodReceiptForm'])->name('billing.receipts.apply-period-form');
     Route::post('/cobranza/recibos/periodo/comentarios', [PortalController::class, 'updatePeriodReceipt'])->name('billing.receipts.update-period');
     Route::get('/cobranza/recibos/abonar-seleccion', [PortalController::class, 'showSelectedResidentReceiptsPayment'])->name('billing.receipts.bulk-apply-form');

@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\EnsureExternalQuoteRequestToken;
+use App\Http\Middleware\EnsurePortalAccess;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -15,6 +16,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->alias([
             'external.quote' => EnsureExternalQuoteRequestToken::class,
+            'portal.access' => EnsurePortalAccess::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

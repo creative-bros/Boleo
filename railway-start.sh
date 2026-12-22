@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 
 set -e
+umask 077
 
 set_env_value() {
   local key="$1"
@@ -51,7 +52,7 @@ if [ -d "$PERSISTENT_VOLUME_PATH" ] && [ ! -s "$PERSISTENT_APP_KEY_FILE" ]; then
 fi
 
 export SESSION_DRIVER="database"
-export SESSION_LIFETIME="${SESSION_LIFETIME:-10080}"
+export SESSION_LIFETIME="${SESSION_LIFETIME:-120}"
 
 set_env_value "APP_KEY" "$APP_KEY"
 set_env_value "SESSION_DRIVER" "$SESSION_DRIVER"
@@ -79,16 +80,29 @@ touch "$DB_DATABASE"
 
 if [ -n "${FILESYSTEM_PUBLIC_ROOT:-}" ]; then
   set_env_value "FILESYSTEM_PUBLIC_ROOT" "$FILESYSTEM_PUBLIC_ROOT"
-  set_env_value "FILESYSTEM_DISK" "public"
+  set_env_value "FILESYSTEM_DISK" "documents"
   mkdir -p "$FILESYSTEM_PUBLIC_ROOT"
-  echo "Using persistent public uploads: $FILESYSTEM_PUBLIC_ROOT"
+  echo "Legacy uploads source: $FILESYSTEM_PUBLIC_ROOT"
 fi
 
-php artisan storage:link --force || true
+if [ -d "$PERSISTENT_VOLUME_PATH" ]; then
+  export FILESYSTEM_DOCUMENTS_ROOT="$PERSISTENT_VOLUME_PATH/storage/documents"
+  export FILESYSTEM_PRIVATE_ROOT="$PERSISTENT_VOLUME_PATH/storage/private"
+  set_env_value "FILESYSTEM_DOCUMENTS_ROOT" "$FILESYSTEM_DOCUMENTS_ROOT"
+  set_env_value "FILESYSTEM_PRIVATE_ROOT" "$FILESYSTEM_PRIVATE_ROOT"
+fi
+
+# Production must never serve debug pages or send session cookies over HTTP.
+export APP_ENV=production
+export APP_DEBUG=false
+export SESSION_SECURE_COOKIE=true
+set_env_value "APP_ENV" "$APP_ENV"
+set_env_value "APP_DEBUG" "$APP_DEBUG"
+set_env_value "SESSION_SECURE_COOKIE" "$SESSION_SECURE_COOKIE"
 
 php artisan optimize:clear
 php artisan migrate --force
-php artisan db:seed --force
+php artisan security:privatize-uploads
 php artisan config:cache
 php artisan route:cache
 php artisan view:cache

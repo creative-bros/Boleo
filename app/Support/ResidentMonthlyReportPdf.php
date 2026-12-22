@@ -139,8 +139,6 @@ class ResidentMonthlyReportPdf extends LetterheadPdf
         $this->drawInlineReportSignature(42);
         $this->SetFont('Arial', 'B', 11);
         $this->Cell(0, 6, $this->encode($adminName), 0, 1, 'C');
-        $this->SetFont('Arial', '', 10);
-        $this->Cell(0, 6, $this->encode('Administrador profesional'), 0, 1, 'C');
     }
 
     private function addResidentStatementPage(): void

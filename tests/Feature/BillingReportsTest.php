@@ -49,11 +49,37 @@ class BillingReportsTest extends TestCase
         ]);
     }
 
-    private function csv(string $type, array $parameters = []): array
+    private function reportRows(string $type, array $parameters = []): array
     {
         $response = $this->get(route('billing.export', array_merge([
             'condominium_profile_id' => $this->profile->id, 'report' => $type,
         ], $parameters)))->assertOk();
+        if ($type === 'base-detail') {
+            $response->assertHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+            $path = tempnam(sys_get_temp_dir(), 'boleo-detail-test-');
+            file_put_contents($path, $response->streamedContent());
+            $zip = new \ZipArchive;
+            $zip->open($path);
+            $doc = new \DOMDocument;
+            $doc->loadXML($zip->getFromName('xl/worksheets/sheet1.xml'));
+            $xpath = new \DOMXPath($doc);
+            $xpath->registerNamespace('m', 'http://schemas.openxmlformats.org/spreadsheetml/2006/main');
+            $rows = [];
+            foreach ($xpath->query('//m:sheetData/m:row[position() >= 3]') as $row) {
+                $cells = [];
+                foreach ($xpath->query('m:c', $row) as $cell) {
+                    $cells[] = $xpath->evaluate('string(m:v | m:is/m:t)', $cell);
+                }
+                $rows[] = $cells;
+            }
+            $this->assertSame(0, $xpath->query('//m:f')->length);
+            $this->assertSame('A4', $xpath->evaluate('string(//m:pane/@topLeftCell)'));
+            $this->assertSame('A3:K'.(count($rows) + 2), $xpath->evaluate('string(//m:autoFilter/@ref)'));
+            $zip->close();
+            unlink($path);
+
+            return $rows;
+        }
         $contents = substr($response->streamedContent(), 3);
         $stream = fopen('php://memory', 'r+');
         fwrite($stream, $contents);
@@ -80,7 +106,7 @@ class BillingReportsTest extends TestCase
                 return true;
             })
             ->assertViewHas('receiptSummary', fn ($summary) => $summary['pending_amount'] == 750);
-        $rows = $this->csv('debtors');
+        $rows = $this->reportRows('debtors');
         $this->assertCount(2, $rows);
         $this->assertSame('750', $rows[1][4]);
     }
@@ -101,8 +127,8 @@ class BillingReportsTest extends TestCase
         $this->receipt($unit, 2026, 11);
         $this->get(route('billing', ['condominium_profile_id' => $this->profile->id, 'unit' => $unit->id]))
             ->assertOk()->assertViewHas('account', fn ($account) => $account['balance'] === '$0.00' && $account['status'] === 'Al corriente');
-        $this->assertCount(1, $this->csv('debtors'));
-        $this->assertSame('Mes corriente o futuro (fuera del adeudo vencido)', $this->csv('base')[1][10]);
+        $this->assertCount(1, $this->reportRows('debtors'));
+        $this->assertSame('Mes corriente o futuro (fuera del adeudo vencido)', $this->reportRows('base-detail')[1][10]);
     }
 
     public function test_previous_month_cutoff_rolls_back_to_december_in_january(): void
@@ -111,7 +137,7 @@ class BillingReportsTest extends TestCase
         $unit = $this->unit();
         $this->receipt($unit, 2026, 12, 1000, 400);
         $this->receipt($unit, 2027, 1, 1000);
-        $rows = $this->csv('debtors');
+        $rows = $this->reportRows('debtors');
         $this->assertSame('600', $rows[1][4]);
         $this->assertSame('2026-12', $rows[1][6]);
         $this->get(route('billing', ['condominium_profile_id' => $this->profile->id, 'unit' => $unit->id]))
@@ -127,7 +153,7 @@ class BillingReportsTest extends TestCase
         $this->unit('102');
         $other = CondominiumProfile::create(['commercial_name' => 'Otro']);
         $this->unit('999', ['condominium_profile_id' => $other->id]);
-        $rows = $this->csv('base');
+        $rows = $this->reportRows('base-detail');
         $this->assertCount(5, $rows);
         $this->assertSame('pagado', strtolower($rows[1][9]));
         $this->assertSame('750', $rows[2][8]);
@@ -146,7 +172,7 @@ class BillingReportsTest extends TestCase
             $this->receipt($unit, 2026, 10);
         }
         $this->receipt($three, 2026, 7, 1000, 999);
-        $rows = $this->csv('overdue');
+        $rows = $this->reportRows('overdue');
         $this->assertCount(2, $rows);
         $this->assertSame('103', $rows[1][2]);
         $this->assertSame('2001', $rows[1][4]);
@@ -166,10 +192,10 @@ class BillingReportsTest extends TestCase
         }
         $this->receipt($eligible, 2026, 9, 1000);
         $this->receipt($below, 2026, 9, 1000, 0.01);
-        $maintenance = $this->csv('boleo-maintenance');
+        $maintenance = $this->reportRows('boleo-maintenance');
         $this->assertCount(3, $maintenance);
         $this->assertSame('3000', $maintenance[1][4]);
-        $tags = $this->csv('boleo-tags');
+        $tags = $this->reportRows('boleo-tags');
         $this->assertCount(2, $tags);
         $this->assertSame('101', $tags[1][2]);
         $this->assertSame('2000', $tags[1][4]);
@@ -178,7 +204,7 @@ class BillingReportsTest extends TestCase
     public function test_tag_report_excludes_units_without_tag_even_with_sufficient_debt(): void
     {
         $this->receipt($this->unit(), 2024, 1, 2000);
-        $this->assertCount(1, $this->csv('boleo-tags'));
+        $this->assertCount(1, $this->reportRows('boleo-tags'));
     }
 
     public function test_imported_months_are_reconciled_with_payments_and_not_duplicated(): void
@@ -190,10 +216,10 @@ class BillingReportsTest extends TestCase
             'total_debt' => 2000, 'status' => 'adeudo', 'raw_payload' => ['2026-09' => '1000', '2026-10' => '1000'],
         ]);
         $this->receipt($unit, 2026, 9, 1000, 500);
-        $rows = $this->csv('base');
+        $rows = $this->reportRows('base-detail');
         $this->assertCount(3, $rows);
         $this->assertSame('500', $rows[1][8]);
-        $this->assertSame('500', $this->csv('debtors')[1][4]);
+        $this->assertSame('500', $this->reportRows('debtors')[1][4]);
         $this->get(route('billing', ['condominium_profile_id' => $this->profile->id, 'unit' => $unit->id]))
             ->assertOk()->assertViewHas('account', fn ($value) => $value['balance'] === '$500.00');
         $this->get(route('billing.receipts-summary', ['account' => $account->id, 'type' => 'ordinarias']))
@@ -207,8 +233,8 @@ class BillingReportsTest extends TestCase
             'owner_name' => 'Sin vincular', 'total_debt' => 1000, 'status' => 'adeudo',
             'raw_payload' => ['2026-09' => '1000'],
         ]);
-        $this->assertSame('777', $this->csv('base')[1][2]);
-        $this->assertSame('1000', $this->csv('debtors')[1][4]);
+        $this->assertSame('777', $this->reportRows('base-detail')[1][2]);
+        $this->assertSame('1000', $this->reportRows('debtors')[1][4]);
     }
 
     public function test_total_only_account_without_payload_is_not_silently_omitted(): void
@@ -217,9 +243,9 @@ class BillingReportsTest extends TestCase
             'condominium_profile_id' => $this->profile->id, 'unit_number' => '888', 'tower' => 'B',
             'owner_name' => 'Saldo histórico', 'total_debt' => 3000, 'status' => 'adeudo', 'raw_payload' => [],
         ]);
-        $this->assertSame('3000', $this->csv('debtors')[1][4]);
-        $this->assertSame('Saldo histórico sin desglose mensual', $this->csv('base')[1][5]);
-        $this->assertCount(1, $this->csv('boleo-maintenance'));
+        $this->assertSame('3000', $this->reportRows('debtors')[1][4]);
+        $this->assertSame('Saldo histórico sin desglose mensual', $this->reportRows('base-detail')[1][5]);
+        $this->assertCount(1, $this->reportRows('boleo-maintenance'));
     }
 
     public function test_special_reports_require_monthly_periods_to_avoid_assigning_cumulative_balances_to_wrong_dates(): void
@@ -229,9 +255,9 @@ class BillingReportsTest extends TestCase
             'owner_name' => 'Histórico anual', 'total_debt' => 22000, 'status' => 'adeudo',
             'raw_payload' => ['ADEUDO AL 2022' => 10000, 'ADEUDO AL 2023' => 2000, 'ADEUDO AL 2027' => 10000],
         ]);
-        $rows = $this->csv('boleo-maintenance');
+        $rows = $this->reportRows('boleo-maintenance');
         $this->assertCount(1, $rows);
-        $this->assertCount(4, $this->csv('base'));
+        $this->assertCount(4, $this->reportRows('base-detail'));
     }
 
     public function test_imported_receipt_amount_edits_do_not_leave_phantom_debt_after_full_payment(): void
@@ -243,8 +269,8 @@ class BillingReportsTest extends TestCase
             'total_debt' => 1000, 'status' => 'adeudo', 'raw_payload' => ['2026-09' => 1000],
         ]);
         $this->receipt($unit, 2026, 9, 300, 300);
-        $this->assertCount(1, $this->csv('debtors'));
-        $row = $this->csv('base')[1];
+        $this->assertCount(1, $this->reportRows('debtors'));
+        $row = $this->reportRows('base-detail')[1];
         $this->assertSame('300', $row[6]);
         $this->assertSame('300', $row[7]);
         $this->assertSame('0', $row[8]);
@@ -269,21 +295,21 @@ class BillingReportsTest extends TestCase
             'unit_id' => $unit->id, 'concept' => 'Abono', 'amount' => 500, 'status' => 'Completado',
             'payment_date' => '2026-09-30', 'paid_at' => '2026-10-01',
         ]);
-        $this->assertCount(2, $this->csv('captured', ['date' => '2026-10-25']));
-        $this->assertCount(1, $this->csv('captured', ['date' => '2026-10-01']));
-        $this->assertCount(1, $this->csv('month-payments'));
+        $this->assertCount(2, $this->reportRows('captured', ['date' => '2026-10-25']));
+        $this->assertCount(1, $this->reportRows('captured', ['date' => '2026-10-01']));
+        $this->assertCount(1, $this->reportRows('month-payments'));
         $payment->update(['payment_date' => '2026-10-01', 'paid_at' => '2026-11-01']);
-        $this->assertCount(2, $this->csv('month-payments'));
+        $this->assertCount(2, $this->reportRows('month-payments'));
         $payment->update(['status' => 'Cancelado']);
-        $this->assertCount(1, $this->csv('month-payments'));
+        $this->assertCount(1, $this->reportRows('month-payments'));
     }
 
-    public function test_csv_neutralizes_formula_injection_in_names_and_unit_numbers(): void
+    public function test_detail_excel_stores_names_and_unit_numbers_as_text_without_formulas(): void
     {
         $this->receipt($this->unit('=1+1', ['owner_name' => "\t@SUM(1,2)"]), 2026, 9);
-        $rows = $this->csv('base');
-        $this->assertSame("'=1+1", $rows[1][2]);
-        $this->assertSame("'\t@SUM(1,2)", $rows[1][3]);
+        $rows = $this->reportRows('base-detail');
+        $this->assertSame('=1+1', $rows[1][2]);
+        $this->assertSame("\t@SUM(1,2)", $rows[1][3]);
     }
 
     public function test_current_month_report_lists_each_department_once_with_total_of_its_payments(): void
@@ -293,7 +319,7 @@ class BillingReportsTest extends TestCase
             Payment::create(['unit_id' => $unit->id, 'concept' => 'Abono', 'amount' => $amount,
                 'status' => 'Completado', 'payment_date' => '2026-10-10', 'paid_at' => '2026-10-11']);
         }
-        $rows = $this->csv('month-payments');
+        $rows = $this->reportRows('month-payments');
         $this->assertCount(2, $rows);
         $this->assertSame('500', $rows[1][4]);
         $this->assertSame('2', $rows[1][5]);
@@ -307,7 +333,7 @@ class BillingReportsTest extends TestCase
             'unit_number' => '101', 'tower' => 'A', 'owner_name' => $unit->owner_name,
             'total_debt' => 2000, 'status' => 'adeudo', 'raw_payload' => ['TAG Vehículo' => 'V101', '2024-01' => 2000],
         ]);
-        $rows = $this->csv('boleo-tags');
+        $rows = $this->reportRows('boleo-tags');
         $this->assertCount(2, $rows);
         $this->assertSame('V101', $rows[1][8]);
     }

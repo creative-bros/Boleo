@@ -13,6 +13,7 @@ use DOMDocument;
 use DOMXPath;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 use ZipArchive;
 
@@ -189,12 +190,23 @@ class ResidentFinanceChangesTest extends TestCase
         $this->assertDatabaseCount('unit_monthly_fees', 0);
     }
 
-    public function test_excel_uses_template_layout_current_balances_and_new_month_columns_without_source_residents(): void
+    public static function excelReportTypes(): array
+    {
+        return [['base'], ['base-excel']];
+    }
+
+    #[DataProvider('excelReportTypes')]
+    public function test_excel_uses_template_layout_current_balances_and_new_month_columns_without_source_residents(string $report): void
     {
         $this->receipt(11, 100);
         $this->receipt(12);
         $this->account(['nov-26' => 500, 'dic-26' => 500, 'CUOTA EXTRA' => 200, 'TOTAL ADEUDO' => 1200]);
-        $response = $this->get(route('billing.export', ['condominium_profile_id' => $this->profile->id, 'report' => 'base-excel']))
+        $paid = $this->unit->replicate()->fill(['unit_number' => '104', 'owner_name' => '=Vecino al corriente']);
+        $paid->save();
+        ResidentReceipt::create(['unit_id' => $paid->id, 'condominium_profile_id' => $this->profile->id,
+            'period_year' => 2026, 'period_month' => 11, 'amount_due' => 500, 'amount_paid' => 500]);
+        $this->unit->replicate()->fill(['unit_number' => '105'])->save();
+        $response = $this->get(route('billing.export', ['condominium_profile_id' => $this->profile->id, 'report' => $report]))
             ->assertOk()->assertHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
         $path = tempnam(sys_get_temp_dir(), 'boleo-test-xlsx-');
         file_put_contents($path, $response->streamedContent());
@@ -205,16 +217,69 @@ class ResidentFinanceChangesTest extends TestCase
         $xpath = new DOMXPath($doc);
         $xpath->registerNamespace('m', 'http://schemas.openxmlformats.org/spreadsheetml/2006/main');
         $this->assertSame('DEPT', $xpath->evaluate('string(//m:c[@r="A2"]/m:is/m:t)'));
+        $this->assertSame('ene-18', $xpath->evaluate('string(//m:c[@r="H2"]/m:is/m:t)'));
+        $this->assertSame('nov-26', $xpath->evaluate('string(//m:c[@r="DH2"]/m:is/m:t)'));
+        $this->assertSame(0, $xpath->query('//m:c[@r="G1"]/m:f')->length);
         $this->assertSame('Marina Aranda de la Cruz', $xpath->evaluate('string(//m:c[@r="F3"]/m:is/m:t)'));
         $this->assertSame('200', $xpath->evaluate('string(//m:c[@r="CX3"]/m:v)'));
         $this->assertSame('400', $xpath->evaluate('string(//m:c[@r="DH3"]/m:v)'));
         $this->assertSame('500', $xpath->evaluate('string(//m:c[@r="DI3"]/m:v)'));
         $this->assertSame('1100', $xpath->evaluate('string(//m:c[@r="DJ3"]/m:v)'));
         $this->assertSame('SUM(G3:DI3)', $xpath->evaluate('string(//m:c[@r="DJ3"]/m:f)'));
+        $this->assertSame(5, $xpath->query('//m:sheetData/m:row')->length);
+        $this->assertSame('45', $xpath->evaluate('string(//m:row[@r="3"]/@ht)'));
+        $this->assertSame('G3', $xpath->evaluate('string(//m:pane/@topLeftCell)'));
+        $this->assertSame('frozen', $xpath->evaluate('string(//m:pane/@state)'));
+        $this->assertSame('0', $xpath->evaluate('string(//m:c[@r="H3"]/m:v)'));
+        $this->assertSame('0', $xpath->evaluate('string(//m:c[@r="DH4"]/m:v)'));
+        $this->assertSame('=Vecino al corriente', $xpath->evaluate('string(//m:c[@r="F4"]/m:is/m:t)'));
+        $this->assertSame(0, $xpath->query('//m:c[@r="F4"]/m:f')->length);
+        $styleDoc = new DOMDocument;
+        $styleDoc->loadXML($zip->getFromName('xl/styles.xml'));
+        $styleXpath = new DOMXPath($styleDoc);
+        $styleXpath->registerNamespace('m', 'http://schemas.openxmlformats.org/spreadsheetml/2006/main');
+        foreach (['F3' => 'FFFF0000', 'F4' => 'FF00B050', 'F5' => null] as $cell => $color) {
+            $styleIndex = (int) $xpath->evaluate('string(//m:c[@r="'.$cell.'"]/@s)') + 1;
+            $fontIndex = (int) $styleXpath->evaluate('string(//m:cellXfs/m:xf['.$styleIndex.']/@fontId)') + 1;
+            if ($color) {
+                $this->assertSame($color, $styleXpath->evaluate('string(//m:fonts/m:font['.$fontIndex.']/m:color/@rgb)'));
+            } else {
+                $this->assertSame('1', $styleXpath->evaluate('string(//m:fonts/m:font['.$fontIndex.']/m:color/@theme)'));
+            }
+        }
+        $styleIndex = (int) $xpath->evaluate('string(//m:c[@r="DH3"]/@s)') + 1;
+        $this->assertSame('164', $styleXpath->evaluate('string(//m:cellXfs/m:xf['.$styleIndex.']/@numFmtId)'));
         $this->assertStringNotContainsString('Claudia Vargas', $zip->getFromName('xl/worksheets/sheet1.xml'));
         $this->assertFalse($zip->getFromName('xl/sharedStrings.xml'));
         $this->assertFalse($zip->getFromName('xl/comments1.xml'));
         $this->assertNotFalse($zip->getFromName('xl/styles.xml'));
+        $zip->close();
+        unlink($path);
+    }
+
+    public function test_excel_excludes_imported_footer_values_and_orders_departments_naturally(): void
+    {
+        foreach (['$-', '$128.72', '2023-11-22', '22/11/23', '2', '10', '101'] as $number) {
+            $this->unit->replicate()->fill(['unit_number' => $number])->save();
+        }
+        $response = $this->get(route('billing.export', ['condominium_profile_id' => $this->profile->id, 'report' => 'base']))
+            ->assertOk()->assertDownload('Base-'.$this->profile->id.'-2026-12-14.xlsx');
+        $contents = $response->streamedContent();
+        $this->assertStringStartsWith("PK\x03\x04", $contents);
+        $path = tempnam(sys_get_temp_dir(), 'boleo-test-xlsx-');
+        file_put_contents($path, $contents);
+        $zip = new ZipArchive;
+        $zip->open($path);
+        $doc = new DOMDocument;
+        $doc->loadXML($zip->getFromName('xl/worksheets/sheet1.xml'));
+        $xpath = new DOMXPath($doc);
+        $xpath->registerNamespace('m', 'http://schemas.openxmlformats.org/spreadsheetml/2006/main');
+        $numbers = [];
+        foreach ($xpath->query('//m:sheetData/m:row[position() > 2]/m:c[1]') as $cell) {
+            $numbers[] = $xpath->evaluate('string(m:is/m:t)', $cell);
+        }
+        $this->assertSame(['2', '10', '101', '103'], $numbers);
+        $this->assertSame('100', $xpath->evaluate('string(//m:sheetView/@zoomScale)'));
         $zip->close();
         unlink($path);
     }

@@ -18,7 +18,7 @@ class AccountStatusLetterDocx
         ImportedResidentAccount $account,
         string $letterStatus,
     ): string {
-        $source = new ZipArchive();
+        $source = new ZipArchive;
 
         if ($source->open($templatePath) !== true) {
             throw new RuntimeException('No fue posible abrir la plantilla DOCX.');
@@ -32,7 +32,7 @@ class AccountStatusLetterDocx
             throw new RuntimeException('No fue posible preparar la carta DOCX.');
         }
 
-        $target = new ZipArchive();
+        $target = new ZipArchive;
 
         if ($target->open($targetPath, ZipArchive::OVERWRITE) !== true) {
             $source->close();
@@ -118,7 +118,7 @@ class AccountStatusLetterDocx
 
     private static function officeBinary(): ?string
     {
-        $finder = new ExecutableFinder();
+        $finder = new ExecutableFinder;
         $binary = $finder->find('soffice') ?? $finder->find('libreoffice');
 
         if ($binary) {
@@ -136,7 +136,7 @@ class AccountStatusLetterDocx
         ImportedResidentAccount $account,
         string $letterStatus,
     ): string {
-        $document = new \DOMDocument();
+        $document = new \DOMDocument;
         $document->preserveWhiteSpace = true;
         $document->formatOutput = false;
 
@@ -162,11 +162,18 @@ class AccountStatusLetterDocx
                 $originalText .= $node->nodeValue;
             }
 
+            if (preg_match('/^\s*Administrador\s+Profesional[\s.]*$/iu', $originalText)) {
+                $paragraph->parentNode?->removeChild($paragraph);
+
+                continue;
+            }
+
             $isCustomBodyParagraph = $customText !== ''
                 && (str_contains($originalText, 'Hago constar que el departamento')
                     || str_contains($originalText, 'Por medio de la presente, le informo'));
 
             $filledText = $isCustomBodyParagraph ? $customText : self::fillText($originalText, $values);
+            $filledText = preg_replace('/\bAdministrador\s+Profesional\b/iu', 'Administrador', $filledText);
 
             if ($filledText === $originalText) {
                 continue;

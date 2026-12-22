@@ -32,7 +32,7 @@ return [
 
         'local' => [
             'driver' => 'local',
-            'root' => storage_path('app/private'),
+            'root' => env('FILESYSTEM_PRIVATE_ROOT', storage_path('app/private')),
             'serve' => true,
             'throw' => false,
             'report' => false,
@@ -45,6 +45,13 @@ return [
             'visibility' => 'public',
             'throw' => false,
             'report' => false,
+        ],
+
+        'documents' => [
+            'driver' => 'local',
+            'root' => env('FILESYSTEM_DOCUMENTS_ROOT', storage_path('app/documents')),
+            'visibility' => 'private',
+            'throw' => true,
         ],
 
         's3' => [
@@ -73,8 +80,6 @@ return [
     |
     */
 
-    'links' => [
-        public_path('storage') => env('FILESYSTEM_PUBLIC_ROOT', storage_path('app/public')),
-    ],
+    'links' => [],
 
 ];

@@ -113,8 +113,8 @@ trait ReportSignaturePdf
     private function reportSignaturePath(): ?string
     {
         if ($this->reportSignaturePath) {
-            if (! str_starts_with($this->reportSignaturePath, DIRECTORY_SEPARATOR) && Storage::disk('public')->exists($this->reportSignaturePath)) {
-                return Storage::disk('public')->path($this->reportSignaturePath);
+            if (! str_starts_with($this->reportSignaturePath, DIRECTORY_SEPARATOR) && Storage::disk('documents')->exists($this->reportSignaturePath)) {
+                return Storage::disk('documents')->path($this->reportSignaturePath);
             }
 
             if (is_file($this->reportSignaturePath)) {

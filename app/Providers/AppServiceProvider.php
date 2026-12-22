@@ -3,6 +3,9 @@
 namespace App\Providers;
 
 use Carbon\Carbon;
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
 
@@ -22,6 +25,19 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Carbon::useMonthsOverflow(false);
+
+        $accountKey = static fn (Request $request): string => hash('sha256', mb_strtolower(trim(
+            is_string($request->input('email')) ? $request->input('email') : ''
+        )));
+
+        RateLimiter::for('login', fn (Request $request) => [
+            Limit::perMinute(20)->by('login-ip:'.$request->ip()),
+            Limit::perMinute(5)->by('login-account:'.$accountKey($request)),
+        ]);
+        RateLimiter::for('recovery', fn (Request $request) => [
+            Limit::perMinute(5)->by('recovery-ip:'.$request->ip()),
+            Limit::perHour(5)->by('recovery-account:'.$accountKey($request)),
+        ]);
 
         if ($this->app->environment('production')) {
             URL::forceScheme('https');

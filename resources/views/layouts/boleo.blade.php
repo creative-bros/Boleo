@@ -91,44 +91,13 @@
                 const openButton = section?.querySelector('[data-condominium-receipt-open]');
                 const closeButton = form.querySelector('[data-condominium-receipt-close]');
                 const deleteForm = section?.querySelector('[data-condominium-receipt-delete-form]');
-                const modeSelect = form.querySelector('[data-condominium-receipt-mode]');
-                const singleFields = Array.from(form.querySelectorAll('[data-condominium-receipt-single]'));
-                const rangeFields = Array.from(form.querySelectorAll('[data-condominium-receipt-range]'));
-                const syncMode = () => {
-                    const mode = modeSelect?.value || 'single';
-
-                    singleFields.forEach((field) => {
-                        const disabled = mode !== 'single';
-                        field.hidden = disabled;
-                        field.querySelectorAll('input, select, textarea').forEach((input) => {
-                            input.disabled = disabled;
-                        });
-                    });
-
-                    rangeFields.forEach((field) => {
-                        const disabled = mode !== 'range';
-                        field.hidden = disabled;
-                        field.querySelectorAll('input, select, textarea').forEach((input) => {
-                            input.disabled = disabled;
-                        });
-                    });
-                };
 
                 openButton?.addEventListener('click', () => {
                     form.hidden = false;
                     if (deleteForm) {
                         deleteForm.hidden = true;
                     }
-                    syncMode();
                     form.querySelector('select, input')?.focus();
-                });
-
-                section?.querySelector('[data-receipts-2027]')?.addEventListener('click', () => {
-                    openButton?.click();
-                    modeSelect.value = 'range';
-                    form.querySelector('[name="start_period"]').value = '2027-01';
-                    form.querySelector('[name="end_period"]').value = '2027-12';
-                    syncMode();
                 });
 
                 closeButton?.addEventListener('click', () => {
@@ -220,6 +189,122 @@
                 closeButton?.addEventListener('click', () => {
                     form.hidden = true;
                 });
+            });
+
+            const unitSelectionUnitsCache = {};
+            const unitSelectionUnitsUrlTemplate = '{{ route('billing.receipts.condominium.units', ['profile' => '__ID__']) }}';
+
+            document.querySelectorAll('[data-unit-selection-field]').forEach((field) => {
+                const form = field.closest('form');
+                const condoSelect = form?.querySelector('[data-unit-selection-condo]');
+                const modeSelect = field.querySelector('[data-unit-selection-mode]');
+                const list = field.querySelector('[data-unit-selection-list]');
+                let requestToken = 0;
+
+                const renderUnits = (units) => {
+                    if (!list) {
+                        return;
+                    }
+
+                    list.innerHTML = '';
+
+                    if (units.length === 0) {
+                        const empty = document.createElement('p');
+                        empty.className = 'unit-checklist__empty';
+                        empty.textContent = 'Este condominio no tiene departamentos registrados.';
+                        list.appendChild(empty);
+
+                        return;
+                    }
+
+                    const selectAllLabel = document.createElement('label');
+                    selectAllLabel.className = 'unit-checklist__item unit-checklist__item--select-all';
+                    const selectAll = document.createElement('input');
+                    selectAll.type = 'checkbox';
+                    const selectAllText = document.createElement('span');
+                    selectAllText.textContent = 'Seleccionar todos';
+                    selectAllLabel.append(selectAll, selectAllText);
+                    list.appendChild(selectAllLabel);
+
+                    const itemCheckboxes = units.map((unit) => {
+                        const label = document.createElement('label');
+                        label.className = 'unit-checklist__item';
+                        const checkbox = document.createElement('input');
+                        checkbox.type = 'checkbox';
+                        checkbox.name = 'unit_ids[]';
+                        checkbox.value = unit.id;
+                        const text = document.createElement('span');
+                        text.textContent = unit.label;
+                        label.append(checkbox, text);
+                        list.appendChild(label);
+
+                        return checkbox;
+                    });
+
+                    selectAll.addEventListener('change', () => {
+                        itemCheckboxes.forEach((checkbox) => {
+                            checkbox.checked = selectAll.checked;
+                        });
+                    });
+                };
+
+                const loadUnits = () => {
+                    const condoId = condoSelect?.value ?? '';
+
+                    if (!condoId || !list) {
+                        return;
+                    }
+
+                    if (unitSelectionUnitsCache[condoId]) {
+                        renderUnits(unitSelectionUnitsCache[condoId]);
+
+                        return;
+                    }
+
+                    const token = ++requestToken;
+                    list.innerHTML = '<p class="unit-checklist__empty">Cargando departamentos…</p>';
+
+                    fetch(unitSelectionUnitsUrlTemplate.replace('__ID__', condoId), {
+                        headers: { Accept: 'application/json' },
+                    })
+                        .then((response) => (response.ok ? response.json() : Promise.reject()))
+                        .then((data) => {
+                            if (token !== requestToken) {
+                                return;
+                            }
+
+                            unitSelectionUnitsCache[condoId] = data.units || [];
+                            renderUnits(unitSelectionUnitsCache[condoId]);
+                        })
+                        .catch(() => {
+                            if (token !== requestToken) {
+                                return;
+                            }
+
+                            list.innerHTML = '<p class="unit-checklist__empty">No se pudieron cargar los departamentos.</p>';
+                        });
+                };
+
+                const syncMode = () => {
+                    const isSelect = modeSelect?.value === 'select';
+
+                    if (list) {
+                        list.hidden = !isSelect;
+                    }
+
+                    if (isSelect) {
+                        loadUnits();
+                    }
+                };
+
+                condoSelect?.addEventListener('change', () => {
+                    if (modeSelect?.value === 'select') {
+                        loadUnits();
+                    }
+                });
+                modeSelect?.addEventListener('change', syncMode);
+
+                syncMode();
             });
 
             const syncBulkAction = (groupName, checkboxes) => {

@@ -134,18 +134,15 @@
                 <div class="billing-row-actions__group">
                     <span>{{ $condominiumReceiptUnitCount }} unidad(es)</span>
                     <button class="button button--primary button--small" type="button" data-condominium-receipt-open>Crear nuevo recibo</button>
-                    <button class="button button--ghost button--small" type="button" data-receipts-2027>Generar recibos 2027</button>
                     <button class="button button--ghost button--small" type="button" data-condominium-receipt-delete-open>Borrar mes</button>
                 </div>
             </div>
 
             @php
-                $receiptCreatorMode = old('receipt_mode', 'single');
-                $showReceiptCreator = old('receipt_mode') !== null;
+                $showReceiptCreator = old('period') !== null;
                 $receiptDefaultPeriod = old('period', $condominiumReceiptDefaultPeriod);
-                $receiptRangeStart = old('start_period', $condominiumReceiptDefaultPeriod);
-                $receiptRangeEnd = old('end_period', $condominiumReceiptDefaultPeriod);
                 $condominiumReceiptAmountValue = old('condominium_amount_due', $condominiumReceiptDefaultAmount);
+                $receiptUnitMode = old('unit_selection', 'all');
                 $receiptDeleteMode = old('delete_mode', 'single');
                 $showReceiptDelete = old('delete_mode') !== null;
                 $receiptDeletePeriod = old('period', $condominiumReceiptDeletePeriod);
@@ -163,7 +160,7 @@
                 <div class="form-grid condominium-receipt-form-grid">
                     <label class="field">
                         <span>Condominio</span>
-                        <select class="select-field" name="condominium_profile_id" required>
+                        <select class="select-field" name="condominium_profile_id" data-unit-selection-condo required>
                             @foreach ($condominiumProfiles as $condominiumOption)
                                 <option value="{{ $condominiumOption->id }}" @selected((string) old('condominium_profile_id', $selectedCondominiumProfileId) === (string) $condominiumOption->id)>
                                     {{ $condominiumOption->commercial_name ?: 'Condominio #'.$condominiumOption->id }}
@@ -172,23 +169,8 @@
                         </select>
                     </label>
                     <label class="field">
-                        <span>Seleccion</span>
-                        <select class="select-field" name="receipt_mode" data-condominium-receipt-mode required>
-                            <option value="single" @selected($receiptCreatorMode === 'single')>Un mes</option>
-                            <option value="range" @selected($receiptCreatorMode === 'range')>Varios meses</option>
-                        </select>
-                    </label>
-                    <label class="field" data-condominium-receipt-single @if ($receiptCreatorMode !== 'single') hidden @endif>
                         <span>Periodo</span>
-                        <input type="month" name="period" value="{{ $receiptDefaultPeriod }}" @disabled($receiptCreatorMode !== 'single') required>
-                    </label>
-                    <label class="field" data-condominium-receipt-range @if ($receiptCreatorMode !== 'range') hidden @endif>
-                        <span>Periodo inicial</span>
-                        <input type="month" name="start_period" value="{{ $receiptRangeStart }}" @disabled($receiptCreatorMode !== 'range') required>
-                    </label>
-                    <label class="field" data-condominium-receipt-range @if ($receiptCreatorMode !== 'range') hidden @endif>
-                        <span>Periodo final</span>
-                        <input type="month" name="end_period" value="{{ $receiptRangeEnd }}" @disabled($receiptCreatorMode !== 'range') required>
+                        <input type="month" name="period" value="{{ $receiptDefaultPeriod }}" required>
                     </label>
                     <label class="field">
                         <span>Monto</span>
@@ -198,6 +180,17 @@
                         <span>Comentarios</span>
                         <input type="text" name="notes" value="{{ old('notes') }}" placeholder="Sin comentarios">
                     </label>
+                </div>
+
+                <div class="unit-selection-field" data-unit-selection-field>
+                    <label class="field">
+                        <span>Selección</span>
+                        <select class="select-field" name="unit_selection" data-unit-selection-mode required>
+                            <option value="all" @selected($receiptUnitMode !== 'select')>Agregar a todos los departamentos</option>
+                            <option value="select" @selected($receiptUnitMode === 'select')>Seleccionar departamentos</option>
+                        </select>
+                    </label>
+                    @include('portal.partials.unit-selection-checklist')
                 </div>
 
                 <div class="form-actions condominium-receipt-actions">
@@ -296,10 +289,13 @@
             >
                 @csrf
                 <input type="hidden" name="extra_mode" value="create">
+                @php
+                    $extraUnitMode = old('unit_selection', 'all');
+                @endphp
                 <div class="form-grid condominium-receipt-form-grid">
                     <label class="field">
                         <span>Condominio</span>
-                        <select class="select-field" name="condominium_profile_id" required>
+                        <select class="select-field" name="condominium_profile_id" data-unit-selection-condo required>
                             @foreach ($condominiumProfiles as $condominiumOption)
                                 <option value="{{ $condominiumOption->id }}" @selected((string) old('condominium_profile_id', $selectedCondominiumProfileId) === (string) $condominiumOption->id)>
                                     {{ $condominiumOption->commercial_name ?: 'Condominio #'.$condominiumOption->id }}
@@ -317,8 +313,19 @@
                     </label>
                 </div>
 
+                <div class="unit-selection-field" data-unit-selection-field>
+                    <label class="field">
+                        <span>Selección</span>
+                        <select class="select-field" name="unit_selection" data-unit-selection-mode required>
+                            <option value="all" @selected($extraUnitMode !== 'select')>Agregar a todos los departamentos</option>
+                            <option value="select" @selected($extraUnitMode === 'select')>Seleccionar departamentos</option>
+                        </select>
+                    </label>
+                    @include('portal.partials.unit-selection-checklist')
+                </div>
+
                 <div class="form-actions condominium-receipt-actions">
-                    <button class="button button--primary" type="submit">Agregar a todas las cuentas</button>
+                    <button class="button button--primary" type="submit">Agregar</button>
                     <button class="button button--ghost" type="button" data-condominium-extra-close>Cancelar</button>
                 </div>
             </form>

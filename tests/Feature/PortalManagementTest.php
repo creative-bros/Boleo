@@ -69,21 +69,17 @@ class PortalManagementTest extends TestCase
         $this->assertAuthenticated();
     }
 
-    public function test_dashboard_links_main_modules_together(): void
+    public function test_dashboard_shows_only_the_boleo_logo(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);
 
         $this->actingAs($admin)
             ->get(route('dashboard'))
             ->assertOk()
-            ->assertSee('Módulos conectados')
-            ->assertSee('Acceso rápido a cada función')
-            ->assertSee(e(route('units')), false)
-            ->assertSee(e(route('amenities')), false)
-            ->assertSee(e(route('maintenance')), false)
-            ->assertSee(e(route('billing')), false)
-            ->assertSee(e(route('altas')), false)
-            ->assertSee(e(route('settings')), false);
+            ->assertSee('dashboard-brand__logo', false)
+            ->assertSee('logo-positive.png', false)
+            ->assertDontSee('Módulos conectados')
+            ->assertDontSee('Distribucion Presupuestaria');
     }
 
     public function test_missing_session_profile_uses_existing_named_profile_without_creating_empty_profile(): void
@@ -176,7 +172,7 @@ class PortalManagementTest extends TestCase
         $this->assertTrue(Hash::check('secret123', User::query()->where('email', 'admin@boleo.mx')->firstOrFail()->password));
     }
 
-    public function test_guest_can_create_account_with_user_role(): void
+    public function test_guest_cannot_create_an_account(): void
     {
         $response = $this->post(route('register.store'), [
             'name' => 'Laura Nieto',
@@ -186,9 +182,9 @@ class PortalManagementTest extends TestCase
             'password_confirmation' => 'claveSegura123',
         ]);
 
-        $response->assertRedirect(route('dashboard'));
-        $this->assertAuthenticated();
-        $this->assertDatabaseHas('users', [
+        $response->assertForbidden();
+        $this->assertGuest();
+        $this->assertDatabaseMissing('users', [
             'email' => 'laura@boleo.mx',
             'phone' => '5588877766',
             'role' => 'user',
@@ -883,7 +879,7 @@ class PortalManagementTest extends TestCase
 
     public function test_deleting_admin_removes_condominium_information(): void
     {
-        Storage::fake('public');
+        Storage::fake('documents');
 
         $actingAdmin = User::factory()->create(['role' => 'admin']);
         $managedAdmin = User::factory()->create([
@@ -909,8 +905,8 @@ class PortalManagementTest extends TestCase
             ],
         ]);
 
-        Storage::disk('public')->put('regulations/test.pdf', 'pdf');
-        Storage::disk('public')->put('admin-registration-documents/gym.pdf', 'pdf');
+        Storage::disk('documents')->put('regulations/test.pdf', 'pdf');
+        Storage::disk('documents')->put('admin-registration-documents/gym.pdf', 'pdf');
 
         AssemblyMinute::query()->create([
             'condominium_profile_id' => $profile->id,
@@ -919,7 +915,7 @@ class PortalManagementTest extends TestCase
             'duration' => '2 horas',
             'document_path' => 'assembly-minutes/minuta.pdf',
         ]);
-        Storage::disk('public')->put('assembly-minutes/minuta.pdf', 'pdf');
+        Storage::disk('documents')->put('assembly-minutes/minuta.pdf', 'pdf');
 
         Provider::query()->create([
             'name' => 'Proveedor Uno',
@@ -984,7 +980,7 @@ class PortalManagementTest extends TestCase
             'document_name' => 'vigilancia.pdf',
             'observations' => '',
         ]);
-        Storage::disk('public')->put('maintenance-expenses/vigilancia.pdf', 'pdf');
+        Storage::disk('documents')->put('maintenance-expenses/vigilancia.pdf', 'pdf');
 
         $this->actingAs($actingAdmin)
             ->delete(route('users.destroy', $managedAdmin))
@@ -999,10 +995,10 @@ class PortalManagementTest extends TestCase
         $this->assertDatabaseCount('amenities', 0);
         $this->assertDatabaseCount('maintenance_tasks', 0);
         $this->assertDatabaseCount('maintenance_expenses', 0);
-        Storage::disk('public')->assertMissing('regulations/test.pdf');
-        Storage::disk('public')->assertMissing('admin-registration-documents/gym.pdf');
-        Storage::disk('public')->assertMissing('assembly-minutes/minuta.pdf');
-        Storage::disk('public')->assertMissing('maintenance-expenses/vigilancia.pdf');
+        Storage::disk('documents')->assertMissing('regulations/test.pdf');
+        Storage::disk('documents')->assertMissing('admin-registration-documents/gym.pdf');
+        Storage::disk('documents')->assertMissing('assembly-minutes/minuta.pdf');
+        Storage::disk('documents')->assertMissing('maintenance-expenses/vigilancia.pdf');
     }
 
     public function test_admin_can_bulk_delete_selected_condominium_profiles(): void
@@ -1176,7 +1172,7 @@ class PortalManagementTest extends TestCase
             ->assertForbidden();
     }
 
-    public function test_resident_role_is_limited_to_reading_and_pdf_downloads(): void
+    public function test_resident_role_cannot_read_administrative_billing_views_or_downloads(): void
     {
         $resident = User::factory()->create(['role' => 'resident']);
         $unit = Unit::query()->create([
@@ -1199,15 +1195,15 @@ class PortalManagementTest extends TestCase
 
         $this->actingAs($resident)
             ->get(route('billing'))
-            ->assertOk();
+            ->assertForbidden();
 
         $this->actingAs($resident)
             ->get(route('billing.pdf', ['unit' => $unit->id]))
-            ->assertOk();
+            ->assertForbidden();
 
         $this->actingAs($resident)
             ->get(route('payments.receipt.pdf', $payment))
-            ->assertOk();
+            ->assertForbidden();
 
         $this->actingAs($resident)
             ->post(route('units.store'), [
@@ -1530,7 +1526,7 @@ class PortalManagementTest extends TestCase
 
     public function test_admin_can_import_excel_base_as_editable_billing_accounts(): void
     {
-        Storage::fake('public');
+        Storage::fake('documents');
 
         $admin = User::factory()->create(['role' => 'admin']);
         CondominiumProfile::query()->create([
@@ -1616,7 +1612,7 @@ class PortalManagementTest extends TestCase
 
     public function test_admin_can_import_xlsx_base_as_editable_billing_accounts(): void
     {
-        Storage::fake('public');
+        Storage::fake('documents');
 
         $admin = User::factory()->create(['role' => 'admin']);
         CondominiumProfile::query()->create([
@@ -1669,7 +1665,7 @@ class PortalManagementTest extends TestCase
 
     public function test_admin_can_import_historic_base_with_visual_group_header(): void
     {
-        Storage::fake('public');
+        Storage::fake('documents');
 
         $admin = User::factory()->create(['role' => 'admin']);
         $profile = CondominiumProfile::query()->create([
@@ -1732,7 +1728,7 @@ class PortalManagementTest extends TestCase
 
     public function test_admin_can_import_base_moving_pipas_and_aportaciones_to_extraordinarias(): void
     {
-        Storage::fake('public');
+        Storage::fake('documents');
 
         $admin = User::factory()->create(['role' => 'admin']);
         $profile = CondominiumProfile::query()->create([
@@ -1783,7 +1779,7 @@ class PortalManagementTest extends TestCase
 
     public function test_admin_can_import_xlsx_base_adding_debt_from_additional_sheets(): void
     {
-        Storage::fake('public');
+        Storage::fake('documents');
 
         $admin = User::factory()->create(['role' => 'admin']);
         CondominiumProfile::query()->create([
@@ -1879,7 +1875,7 @@ class PortalManagementTest extends TestCase
 
     public function test_duplicate_billing_base_file_is_not_uploaded_twice(): void
     {
-        Storage::fake('public');
+        Storage::fake('documents');
 
         $admin = User::factory()->create(['role' => 'admin']);
         CondominiumProfile::query()->create([
@@ -1920,7 +1916,7 @@ class PortalManagementTest extends TestCase
 
     public function test_reuploading_the_same_billing_base_file_refreshes_stale_amounts(): void
     {
-        Storage::fake('public');
+        Storage::fake('documents');
 
         $admin = User::factory()->create(['role' => 'admin']);
         CondominiumProfile::query()->create([
@@ -1971,7 +1967,7 @@ class PortalManagementTest extends TestCase
 
     public function test_admin_can_delete_a_billing_base_import_without_deleting_its_accounts(): void
     {
-        Storage::fake('public');
+        Storage::fake('documents');
 
         $admin = User::factory()->create(['role' => 'admin']);
         $profile = CondominiumProfile::query()->create([
@@ -1996,7 +1992,7 @@ class PortalManagementTest extends TestCase
 
         $baseImport = BillingBaseImport::query()->firstOrFail();
         $account = ImportedResidentAccount::query()->where('billing_base_import_id', $baseImport->id)->firstOrFail();
-        Storage::disk('public')->assertExists($baseImport->stored_path);
+        Storage::disk('documents')->assertExists($baseImport->stored_path);
 
         $this->actingAs($admin)
             ->get(route('settings', ['condominium_profile_id' => $profile->id]))
@@ -2012,7 +2008,7 @@ class PortalManagementTest extends TestCase
             ->assertRedirect();
 
         $this->assertDatabaseMissing('billing_base_imports', ['id' => $baseImport->id]);
-        Storage::disk('public')->assertMissing($baseImport->stored_path);
+        Storage::disk('documents')->assertMissing($baseImport->stored_path);
         $this->assertDatabaseHas('imported_resident_accounts', [
             'id' => $account->id,
             'billing_base_import_id' => null,
@@ -2021,7 +2017,7 @@ class PortalManagementTest extends TestCase
 
     public function test_settings_import_base_uses_selected_condominium_id(): void
     {
-        Storage::fake('public');
+        Storage::fake('documents');
 
         $admin = User::factory()->create(['role' => 'admin']);
         $firstProfile = CondominiumProfile::query()->create([
@@ -2070,7 +2066,7 @@ class PortalManagementTest extends TestCase
 
     public function test_existing_billing_base_without_hash_is_detected_as_duplicate(): void
     {
-        Storage::fake('public');
+        Storage::fake('documents');
 
         $admin = User::factory()->create(['role' => 'admin']);
         CondominiumProfile::query()->create([
@@ -2081,7 +2077,7 @@ class PortalManagementTest extends TestCase
             'DEPT,Nombre,TOTAL ADEUDO',
             '101,Ana Existente,1500',
         ]);
-        Storage::disk('public')->put('billing-imports/existente.csv', $contents);
+        Storage::disk('documents')->put('billing-imports/existente.csv', $contents);
         $baseImport = BillingBaseImport::query()->create([
             'condominium_profile_id' => 1,
             'original_name' => 'existente.csv',
@@ -2108,7 +2104,7 @@ class PortalManagementTest extends TestCase
 
     public function test_new_billing_base_with_same_units_preserves_previous_excel_rows(): void
     {
-        Storage::fake('public');
+        Storage::fake('documents');
 
         $admin = User::factory()->create(['role' => 'admin']);
         CondominiumProfile::query()->create([
@@ -2798,6 +2794,167 @@ class PortalManagementTest extends TestCase
         $this->assertSame('0.00', $accountB->total_debt);
     }
 
+    public function test_admin_can_select_specific_units_for_condominium_ordinary_receipts(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $profile = CondominiumProfile::query()->create([
+            'id' => 1,
+            'commercial_name' => 'Boleo Seleccion Ordinaria',
+        ]);
+        $unitA = Unit::query()->create([
+            'unit_number' => '301', 'tower' => '', 'unit_type' => 'Departamento', 'owner_name' => 'Unidad A',
+            'ordinary_fee' => 500, 'extraordinary_fee' => 0, 'parking_rent' => 0, 'storage_rent' => 0,
+            'parking_spots' => 0, 'storage_rooms' => 0, 'clothesline_cages' => 0, 'fee' => 500, 'status' => 'Pagado',
+            'condominium_profile_id' => $profile->id,
+        ]);
+        $unitB = Unit::query()->create([
+            'unit_number' => '302', 'tower' => '', 'unit_type' => 'Departamento', 'owner_name' => 'Unidad B',
+            'ordinary_fee' => 500, 'extraordinary_fee' => 0, 'parking_rent' => 0, 'storage_rent' => 0,
+            'parking_spots' => 0, 'storage_rooms' => 0, 'clothesline_cages' => 0, 'fee' => 500, 'status' => 'Pagado',
+            'condominium_profile_id' => $profile->id,
+        ]);
+
+        $this->actingAs($admin)
+            ->post(route('billing.receipts.condominium.store'), [
+                'condominium_profile_id' => $profile->id,
+                'period' => '2026-05',
+                'condominium_amount_due' => '500.00',
+                'unit_selection' => 'select',
+                'unit_ids' => [$unitA->id],
+            ])
+            ->assertSessionHas('status');
+
+        $this->assertDatabaseHas('resident_receipts', [
+            'unit_id' => $unitA->id,
+            'period_year' => 2026,
+            'period_month' => 5,
+        ]);
+        $this->assertDatabaseMissing('resident_receipts', [
+            'unit_id' => $unitB->id,
+            'period_year' => 2026,
+            'period_month' => 5,
+        ]);
+
+        // Si después se corre "todos los departamentos" para el mismo mes, el
+        // que ya tenía recibo no se duplica ni se le cambia el monto.
+        $this->actingAs($admin)
+            ->post(route('billing.receipts.condominium.store'), [
+                'condominium_profile_id' => $profile->id,
+                'period' => '2026-05',
+                'condominium_amount_due' => '999.00',
+                'unit_selection' => 'all',
+            ])
+            ->assertSessionHas('status');
+
+        $this->assertSame(2, ResidentReceipt::query()
+            ->where('condominium_profile_id', $profile->id)
+            ->where('period_year', 2026)
+            ->where('period_month', 5)
+            ->count());
+        $this->assertDatabaseHas('resident_receipts', [
+            'unit_id' => $unitA->id,
+            'period_year' => 2026,
+            'period_month' => 5,
+            'amount_due' => '500.00',
+        ]);
+        $this->assertDatabaseHas('resident_receipts', [
+            'unit_id' => $unitB->id,
+            'period_year' => 2026,
+            'period_month' => 5,
+            'amount_due' => '999.00',
+        ]);
+    }
+
+    public function test_condominium_extraordinary_receipt_for_selected_units_does_not_duplicate_when_applied_to_all(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $profile = CondominiumProfile::query()->create([
+            'id' => 1,
+            'commercial_name' => 'Boleo Extra Seleccion',
+        ]);
+        $unitA = Unit::query()->create([
+            'unit_number' => '401', 'tower' => '', 'unit_type' => 'Departamento', 'owner_name' => 'Unidad A',
+            'ordinary_fee' => 500, 'extraordinary_fee' => 0, 'parking_rent' => 0, 'storage_rent' => 0,
+            'parking_spots' => 0, 'storage_rooms' => 0, 'clothesline_cages' => 0, 'fee' => 500, 'status' => 'Pagado',
+            'condominium_profile_id' => $profile->id,
+        ]);
+        $unitB = Unit::query()->create([
+            'unit_number' => '402', 'tower' => '', 'unit_type' => 'Departamento', 'owner_name' => 'Unidad B',
+            'ordinary_fee' => 500, 'extraordinary_fee' => 0, 'parking_rent' => 0, 'storage_rent' => 0,
+            'parking_spots' => 0, 'storage_rooms' => 0, 'clothesline_cages' => 0, 'fee' => 500, 'status' => 'Pagado',
+            'condominium_profile_id' => $profile->id,
+        ]);
+        $accountA = ImportedResidentAccount::query()->create([
+            'condominium_profile_id' => $profile->id, 'unit_id' => $unitA->id, 'unit_number' => '401', 'tower' => '',
+            'owner_name' => 'Unidad A', 'total_debt' => 0, 'status' => 'no_adeudo',
+            'raw_payload' => ['DEPT' => '401', 'NOMBRE' => 'Unidad A', 'TOTAL ADEUDO' => '0'],
+            'imported_at' => now(),
+        ]);
+        $accountB = ImportedResidentAccount::query()->create([
+            'condominium_profile_id' => $profile->id, 'unit_id' => $unitB->id, 'unit_number' => '402', 'tower' => '',
+            'owner_name' => 'Unidad B', 'total_debt' => 0, 'status' => 'no_adeudo',
+            'raw_payload' => ['DEPT' => '402', 'NOMBRE' => 'Unidad B', 'TOTAL ADEUDO' => '0'],
+            'imported_at' => now(),
+        ]);
+
+        $this->actingAs($admin)
+            ->post(route('billing.receipts.condominium.extraordinaria.store'), [
+                'condominium_profile_id' => $profile->id,
+                'concept' => 'Fondo de reserva',
+                'amount_due' => '300.00',
+                'unit_selection' => 'select',
+                'unit_ids' => [$unitA->id],
+            ])
+            ->assertSessionHas('status');
+
+        $accountA->refresh();
+        $this->assertSame('300.00', $accountA->total_debt);
+
+        // Al correr "todos los departamentos" con el mismo concepto, la unidad
+        // A (que ya lo tenía) no se duplica; solo se agrega a la B.
+        $this->actingAs($admin)
+            ->post(route('billing.receipts.condominium.extraordinaria.store'), [
+                'condominium_profile_id' => $profile->id,
+                'concept' => 'Fondo de reserva',
+                'amount_due' => '300.00',
+                'unit_selection' => 'all',
+            ])
+            ->assertSessionHas('status');
+
+        $accountA->refresh();
+        $accountB->refresh();
+        $this->assertSame('300.00', $accountA->total_debt);
+        $this->assertArrayNotHasKey('EXTRA: Fondo de reserva 2', $accountA->raw_payload);
+        $this->assertSame('300.00', $accountB->total_debt);
+    }
+
+    public function test_condominium_units_json_endpoint_is_scoped_to_its_own_condominium(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $profileA = CondominiumProfile::query()->create(['id' => 1, 'commercial_name' => 'Condominio A']);
+        $profileB = CondominiumProfile::query()->create(['id' => 2, 'commercial_name' => 'Condominio B']);
+        Unit::query()->create([
+            'unit_number' => '501', 'tower' => '', 'unit_type' => 'Departamento', 'owner_name' => 'Residente A',
+            'ordinary_fee' => 500, 'extraordinary_fee' => 0, 'parking_rent' => 0, 'storage_rent' => 0,
+            'parking_spots' => 0, 'storage_rooms' => 0, 'clothesline_cages' => 0, 'fee' => 500, 'status' => 'Pagado',
+            'condominium_profile_id' => $profileA->id,
+        ]);
+        Unit::query()->create([
+            'unit_number' => '601', 'tower' => '', 'unit_type' => 'Departamento', 'owner_name' => 'Residente B',
+            'ordinary_fee' => 500, 'extraordinary_fee' => 0, 'parking_rent' => 0, 'storage_rent' => 0,
+            'parking_spots' => 0, 'storage_rooms' => 0, 'clothesline_cages' => 0, 'fee' => 500, 'status' => 'Pagado',
+            'condominium_profile_id' => $profileB->id,
+        ]);
+
+        $response = $this->actingAs($admin)
+            ->getJson(route('billing.receipts.condominium.units', $profileA))
+            ->assertOk();
+
+        $labels = collect($response->json('units'))->pluck('label')->implode(' ');
+        $this->assertStringContainsString('Residente A', $labels);
+        $this->assertStringNotContainsString('Residente B', $labels);
+    }
+
     public function test_ordinary_receipt_rows_use_condominium_fee_instead_of_generic_default(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);
@@ -2906,7 +3063,7 @@ class PortalManagementTest extends TestCase
 
     public function test_admin_can_store_report_templates_and_signature(): void
     {
-        Storage::fake('public');
+        Storage::fake('documents');
 
         $admin = User::factory()->create(['role' => 'admin']);
         $profile = CondominiumProfile::query()->create([
@@ -2929,9 +3086,9 @@ class PortalManagementTest extends TestCase
         $this->assertNotNull($profile->debt_letter_template_path);
         $this->assertNotNull($profile->no_debt_letter_template_path);
         $this->assertNotNull($profile->report_signature_path);
-        Storage::disk('public')->assertExists($profile->debt_letter_template_path);
-        Storage::disk('public')->assertExists($profile->no_debt_letter_template_path);
-        Storage::disk('public')->assertExists($profile->report_signature_path);
+        Storage::disk('documents')->assertExists($profile->debt_letter_template_path);
+        Storage::disk('documents')->assertExists($profile->no_debt_letter_template_path);
+        Storage::disk('documents')->assertExists($profile->report_signature_path);
 
         $this->actingAs($admin)
             ->get(route('settings'))
@@ -2942,11 +3099,11 @@ class PortalManagementTest extends TestCase
 
     public function test_account_letter_downloads_pdf_and_fills_docx_template_source(): void
     {
-        Storage::fake('public');
+        Storage::fake('documents');
 
         $admin = User::factory()->create(['role' => 'admin']);
         $templatePath = 'billing-letter-templates/carta-no-adeudo.docx';
-        $this->createDocxTemplate(Storage::disk('public')->path($templatePath), [
+        $this->createDocxTemplate(Storage::disk('documents')->path($templatePath), [
             'Ciudad de México 13 de JUNIO del 2026.',
             'CARTA DE NO ADEUDO.',
             'Hago constar que el departamento 128 del condominio Real de Boleo II no cuenta con ningún adeudo hasta JUNIO del 2026.',
@@ -2977,7 +3134,7 @@ class PortalManagementTest extends TestCase
 
         $generatedPath = tempnam(sys_get_temp_dir(), 'boleo-generated-');
         file_put_contents($generatedPath, AccountStatusLetterDocx::render(
-            Storage::disk('public')->path($templatePath),
+            Storage::disk('documents')->path($templatePath),
             CondominiumProfile::query()->findOrFail(1),
             $account,
             'no_adeudo'
@@ -4427,13 +4584,13 @@ class PortalManagementTest extends TestCase
 
     public function test_debt_letter_docx_table_uses_excel_breakdown_and_current_system_debt(): void
     {
-        Storage::fake('public');
+        Storage::fake('documents');
         Carbon::setTestNow(Carbon::parse('2026-07-17 04:30:00', 'UTC'));
         $this->beforeApplicationDestroyed(fn () => Carbon::setTestNow());
 
         $admin = User::factory()->create(['role' => 'admin']);
         $templatePath = 'billing-letter-templates/carta-adeudo.docx';
-        $this->createDocxTemplate(Storage::disk('public')->path($templatePath), [
+        $this->createDocxTemplate(Storage::disk('documents')->path($templatePath), [
             'Ciudad de México 13 de JULIO del 2026.',
             'CARTA DE ESTATUS DE CUOTAS.',
             'Estimado Condómin@',
@@ -4472,7 +4629,7 @@ class PortalManagementTest extends TestCase
 
         $generatedPath = tempnam(sys_get_temp_dir(), 'boleo-debt-generated-');
         file_put_contents($generatedPath, AccountStatusLetterDocx::render(
-            Storage::disk('public')->path($templatePath),
+            Storage::disk('documents')->path($templatePath),
             CondominiumProfile::query()->findOrFail(1),
             $account,
             'adeudo'
@@ -4865,9 +5022,6 @@ class PortalManagementTest extends TestCase
                 ->assertSee('Recibos por condominio')
                 ->assertSee('Crear nuevo recibo')
                 ->assertSee('Borrar mes')
-                ->assertSee('name="receipt_mode"', false)
-                ->assertSee('value="single"', false)
-                ->assertSee('value="range"', false)
                 ->assertSee('name="delete_mode"', false)
                 ->assertSee('Agregar')
                 ->assertSee('Cancelar')
@@ -5697,7 +5851,7 @@ class PortalManagementTest extends TestCase
 
     public function test_admin_can_update_condominium_profile_data(): void
     {
-        Storage::fake('public');
+        Storage::fake('documents');
         Http::fake([
             'https://nominatim.openstreetmap.org/search*' => Http::response([
                 [
@@ -5903,11 +6057,11 @@ class PortalManagementTest extends TestCase
 
     public function test_selected_condominium_shows_saved_summary_sections(): void
     {
-        Storage::fake('public');
+        Storage::fake('documents');
         $admin = User::factory()->create(['role' => 'admin']);
-        Storage::disk('public')->put('regulations/lago.pdf', 'PDF reglamento');
-        Storage::disk('public')->put('parking-maps/lago.pdf', 'PDF mapa');
-        Storage::disk('public')->put('property-regime/lago.pdf', 'PDF regimen');
+        Storage::disk('documents')->put('regulations/lago.pdf', 'PDF reglamento');
+        Storage::disk('documents')->put('parking-maps/lago.pdf', 'PDF mapa');
+        Storage::disk('documents')->put('property-regime/lago.pdf', 'PDF regimen');
 
         $profile = CondominiumProfile::query()->create([
             'commercial_name' => 'Condominio Lago Azul',
@@ -6009,7 +6163,7 @@ class PortalManagementTest extends TestCase
 
     public function test_admin_can_update_operations_settings_with_regulations_pdf(): void
     {
-        Storage::fake('public');
+        Storage::fake('documents');
         $admin = User::factory()->create(['role' => 'admin']);
 
         $this->actingAs($admin)
@@ -6049,11 +6203,11 @@ class PortalManagementTest extends TestCase
         $this->assertNotSame('', $profile->property_regime_path);
         $this->assertNotSame('', $profile->cleaning_instructions_path);
         $this->assertNotSame('', $profile->security_instructions_path);
-        Storage::disk('public')->assertExists($profile->regulations_path);
-        Storage::disk('public')->assertExists($profile->parking_map_path);
-        Storage::disk('public')->assertExists($profile->property_regime_path);
-        Storage::disk('public')->assertExists($profile->cleaning_instructions_path);
-        Storage::disk('public')->assertExists($profile->security_instructions_path);
+        Storage::disk('documents')->assertExists($profile->regulations_path);
+        Storage::disk('documents')->assertExists($profile->parking_map_path);
+        Storage::disk('documents')->assertExists($profile->property_regime_path);
+        Storage::disk('documents')->assertExists($profile->cleaning_instructions_path);
+        Storage::disk('documents')->assertExists($profile->security_instructions_path);
     }
 
     public function test_admin_can_update_banking_settings_and_download_pdf_format(): void
@@ -6086,7 +6240,7 @@ class PortalManagementTest extends TestCase
 
     public function test_admin_can_store_and_delete_assembly_minutes(): void
     {
-        Storage::fake('public');
+        Storage::fake('documents');
         $admin = User::factory()->create(['role' => 'admin']);
 
         $this->actingAs($admin)
@@ -6101,8 +6255,8 @@ class PortalManagementTest extends TestCase
         $minute = AssemblyMinute::query()->firstOrFail();
 
         $this->assertSame('Asamblea ordinaria abril', $minute->title);
-        Storage::disk('public')->assertExists($minute->document_path);
-        Storage::disk('public')->assertExists($minute->convocation_path);
+        Storage::disk('documents')->assertExists($minute->document_path);
+        Storage::disk('documents')->assertExists($minute->convocation_path);
 
         $this->actingAs($admin)
             ->get(route('settings.minutes.document', $minute))

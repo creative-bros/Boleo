@@ -217,6 +217,9 @@
                         @endif
                     </label>
                     <div class="form-actions">
+                        @if ($editingUser && $editingUser->role === 'user' && ! $editingUser->access_approved_at)
+                            <p>Esta cuenta requiere autorización. Guardar los cambios habilita su acceso como auxiliar a todos los condominios.</p>
+                        @endif
                         @if ($editingUser)
                             <a class="button button--ghost" href="{{ route('altas') }}">Cancelar edicion</a>
                         @endif
@@ -254,6 +257,11 @@
                                             <span class="badge {{ $userAccount->role === 'admin' ? 'badge--warning' : 'badge--neutral' }}">
                                                 {{ $userAccount->roleLabel() }}
                                             </span>
+                                            @if ($userAccount->role === 'user' && ! $userAccount->access_approved_at)
+                                                <span class="table-sub">Pendiente de autorización</span>
+                                            @elseif ($userAccount->role === 'resident')
+                                                <span class="table-sub">Sin acceso a vistas administrativas</span>
+                                            @endif
                                         </td>
                                         <td>
                                             <div class="table-actions">

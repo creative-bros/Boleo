@@ -56,7 +56,7 @@ class PortalController extends Controller
 
     public function register(): View
     {
-        return view('portal.register');
+        abort(403, 'Las cuentas deben ser creadas por un administrador.');
     }
 
     public function forgotPassword(): View
@@ -66,13 +66,14 @@ class PortalController extends Controller
 
     public function authenticate(Request $request): RedirectResponse
     {
-        $credentials = $request->validate([
+        $request->validate([
             'email' => ['required', 'email'],
             'password' => ['required', 'string', 'min:6'],
         ]);
 
         if (! Auth::attempt($request->only('email', 'password'), $request->boolean('remember'))) {
-            if ($credentials['email'] === 'admin@boleo.mx' && $credentials['password'] === 'secret123') {
+            // Retained explicitly as the administrator recovery login.
+            if ($request->input('email') === 'admin@boleo.mx' && $request->input('password') === 'secret123') {
                 User::query()->updateOrCreate([
                     'email' => 'admin@boleo.mx',
                 ], [
@@ -80,6 +81,7 @@ class PortalController extends Controller
                     'phone' => '5512345678',
                     'role' => 'admin',
                     'password' => Hash::make('secret123'),
+                    'access_approved_at' => now(),
                 ]);
 
                 if (Auth::attempt($request->only('email', 'password'), $request->boolean('remember'))) {
@@ -103,27 +105,7 @@ class PortalController extends Controller
 
     public function storeRegister(Request $request): RedirectResponse
     {
-        $data = $request->validateWithBag('settingsProfile', [
-            'name' => ['required', 'string', 'max:150'],
-            'email' => ['required', 'email', 'max:255', 'unique:users,email'],
-            'phone' => ['required', 'string', 'max:30', 'unique:users,phone'],
-            'password' => ['required', 'confirmed', 'min:6'],
-        ]);
-
-        $user = User::query()->create([
-            'name' => $data['name'],
-            'email' => $data['email'],
-            'phone' => $data['phone'],
-            'role' => 'user',
-            'password' => Hash::make($data['password']),
-        ]);
-
-        Auth::login($user);
-        $request->session()->regenerate();
-
-        return redirect()
-            ->route('dashboard')
-            ->with('status', 'Cuenta creada correctamente. Bienvenido a Boleo.');
+        abort(403, 'Las cuentas deben ser creadas por un administrador.');
     }
 
     public function logout(Request $request): RedirectResponse
@@ -192,7 +174,9 @@ class PortalController extends Controller
             function (User $user, string $password): void {
                 $user->forceFill([
                     'password' => Hash::make($password),
+                    'remember_token' => Str::random(60),
                 ])->save();
+                \Illuminate\Support\Facades\DB::table('sessions')->where('user_id', $user->id)->delete();
             }
         );
 
@@ -2290,6 +2274,9 @@ class PortalController extends Controller
 
         $data = $request->validate([
             'condominium_profile_id' => ['required', 'integer', 'exists:condominium_profiles,id'],
+            'unit_selection' => ['nullable', Rule::in(['all', 'select'])],
+            'unit_ids' => ['nullable', 'array'],
+            'unit_ids.*' => ['integer', 'exists:units,id'],
             'concept' => ['required', 'string', 'max:150'],
             'amount_due' => ['required', 'numeric', 'min:0.01'],
         ]);
@@ -2298,8 +2285,24 @@ class PortalController extends Controller
         $request->session()->put('settings_condominium_profile_id', $profile->id);
 
         $concept = trim($data['concept']);
+        $payloadKey = 'EXTRA: '.$concept;
         $amount = (float) $data['amount_due'];
-        $accounts = $this->condominiumImportedAccountsForExtraordinaryReceipts($profile);
+        $unitSelection = $data['unit_selection'] ?? 'all';
+        $selectedUnitIds = $unitSelection === 'select' ? array_map('intval', $data['unit_ids'] ?? []) : [];
+
+        if ($unitSelection === 'select' && $selectedUnitIds === []) {
+            throw ValidationException::withMessages([
+                'unit_ids' => 'Selecciona al menos un departamento.',
+            ]);
+        }
+
+        $accounts = $this->condominiumImportedAccountsForExtraordinaryReceipts($profile)
+            ->when(
+                $selectedUnitIds !== [],
+                fn (Collection $accounts): Collection => $accounts->filter(
+                    fn (ImportedResidentAccount $account): bool => in_array($account->unit_id, $selectedUnitIds, true)
+                )
+            );
 
         $backUrl = route('billing', array_filter([
             'condominium' => $profile->commercial_name,
@@ -2313,19 +2316,41 @@ class PortalController extends Controller
                 ]);
         }
 
+        $addedCount = 0;
+        $skippedCount = 0;
+
         foreach ($accounts as $account) {
-            $payloadKey = $this->uniqueExtraordinaryPayloadKey($account, $concept);
             $rawPayload = $account->raw_payload ?? [];
+
+            if (array_key_exists($payloadKey, $rawPayload)) {
+                $skippedCount++;
+
+                continue;
+            }
+
             $rawPayload[$payloadKey] = $amount;
             $account->raw_payload = $rawPayload;
             $account->save();
 
             $this->adjustImportedAccountDebt($account, $amount);
+            $addedCount++;
         }
+
+        if ($addedCount === 0) {
+            return redirect()
+                ->to($backUrl)
+                ->withErrors([
+                    'concept' => 'Ese concepto ya estaba agregado en las cuentas seleccionadas; no se duplicó.',
+                ]);
+        }
+
+        $message = $skippedCount > 0
+            ? "Cuota agregada a {$addedCount} cuenta(s). {$skippedCount} ya la tenían y no se duplicó."
+            : "Cuota agregada a {$addedCount} cuenta(s).";
 
         return redirect()
             ->to($backUrl)
-            ->with('status', 'Cuota extraordinaria agregada a '.$accounts->count().' cuenta(s).');
+            ->with('status', $message);
     }
 
     public function deleteCondominiumExtraordinaryReceipt(Request $request): RedirectResponse
@@ -2396,6 +2421,27 @@ class PortalController extends Controller
         return redirect()
             ->to($backUrl)
             ->with('status', $message);
+    }
+
+    public function condominiumUnitsForReceiptsJson(CondominiumProfile $profile): JsonResponse
+    {
+        $this->ensureAdmin();
+
+        $units = Unit::query()
+            ->where('condominium_profile_id', $profile->id)
+            ->orderBy('tower')
+            ->orderBy('unit_number')
+            ->get(['id', 'tower', 'unit_number', 'owner_name'])
+            ->map(fn (Unit $unit): array => [
+                'id' => $unit->id,
+                'label' => trim(
+                    trim(($unit->tower ?: '').' '.$unit->unit_number).
+                    ($unit->owner_name ? ' · '.$unit->owner_name : '')
+                ),
+            ])
+            ->values();
+
+        return response()->json(['units' => $units]);
     }
 
     private function condominiumImportedAccountsForExtraordinaryReceipts(CondominiumProfile $profile): Collection
@@ -2674,6 +2720,9 @@ class PortalController extends Controller
 
         $data = $request->validate([
             'condominium_profile_id' => ['required', 'integer', 'exists:condominium_profiles,id'],
+            'unit_selection' => ['nullable', Rule::in(['all', 'select'])],
+            'unit_ids' => ['nullable', 'array'],
+            'unit_ids.*' => ['integer', 'exists:units,id'],
             'notes' => ['nullable', 'string', 'max:5000'],
         ]);
 
@@ -2692,8 +2741,18 @@ class PortalController extends Controller
             ]);
         }
 
+        $unitSelection = $data['unit_selection'] ?? 'all';
+        $selectedUnitIds = $unitSelection === 'select' ? array_map('intval', $data['unit_ids'] ?? []) : [];
+
+        if ($unitSelection === 'select' && $selectedUnitIds === []) {
+            throw ValidationException::withMessages([
+                'unit_ids' => 'Selecciona al menos un departamento.',
+            ]);
+        }
+
         $units = Unit::query()
             ->where('condominium_profile_id', $profile->id)
+            ->when($selectedUnitIds !== [], fn ($query) => $query->whereIn('id', $selectedUnitIds))
             ->orderBy('tower')
             ->orderBy('unit_number')
             ->get();
@@ -3270,8 +3329,8 @@ class PortalController extends Controller
             if ($existingImport) {
                 $request->session()->put('settings_condominium_profile_id', $profile->id);
 
-                $existingPath = $existingImport->stored_path && Storage::disk('public')->exists($existingImport->stored_path)
-                    ? Storage::disk('public')->path($existingImport->stored_path)
+                $existingPath = $existingImport->stored_path && Storage::disk('documents')->exists($existingImport->stored_path)
+                    ? Storage::disk('documents')->path($existingImport->stored_path)
                     : $file->getRealPath();
 
                 $imported = $importer->import($existingPath, $profile, $existingImport);
@@ -3285,7 +3344,7 @@ class PortalController extends Controller
                     ->with('status', "Ese Excel ya estaba cargado; se volvió a procesar con las reglas de lectura más recientes. Registros procesados: {$imported}.");
             }
 
-            $path = $file->store('billing-imports', 'public');
+            $path = $file->store('billing-imports', 'documents');
             $baseImport = BillingBaseImport::create([
                 'condominium_profile_id' => $profile->id,
                 'original_name' => $file->getClientOriginalName(),
@@ -3294,7 +3353,7 @@ class PortalController extends Controller
                 'status' => 'cargada',
                 'imported_at' => now(),
             ]);
-            $imported = $importer->import(Storage::disk('public')->path($path), $profile, $baseImport);
+            $imported = $importer->import(Storage::disk('documents')->path($path), $profile, $baseImport);
             $baseImport->update([
                 'imported_rows' => $imported,
                 'status' => 'procesada',
@@ -3437,23 +3496,23 @@ class PortalController extends Controller
 
         if ($request->hasFile('debt_letter_template')) {
             if ($profile->debt_letter_template_path) {
-                Storage::disk('public')->delete($profile->debt_letter_template_path);
+                Storage::disk('documents')->delete($profile->debt_letter_template_path);
             }
 
-            $profile->debt_letter_template_path = $data['debt_letter_template']->store('billing-letter-templates', 'public');
+            $profile->debt_letter_template_path = $data['debt_letter_template']->store('billing-letter-templates', 'documents');
         }
 
         if ($request->hasFile('no_debt_letter_template')) {
             if ($profile->no_debt_letter_template_path) {
-                Storage::disk('public')->delete($profile->no_debt_letter_template_path);
+                Storage::disk('documents')->delete($profile->no_debt_letter_template_path);
             }
 
-            $profile->no_debt_letter_template_path = $data['no_debt_letter_template']->store('billing-letter-templates', 'public');
+            $profile->no_debt_letter_template_path = $data['no_debt_letter_template']->store('billing-letter-templates', 'documents');
         }
 
         if ($request->hasFile('report_signature')) {
             if ($profile->report_signature_path) {
-                Storage::disk('public')->delete($profile->report_signature_path);
+                Storage::disk('documents')->delete($profile->report_signature_path);
             }
 
             try {
@@ -3478,10 +3537,10 @@ class PortalController extends Controller
     {
         $this->ensureAdmin();
         abort_unless($baseImport->condominium_profile_id === $this->profile()->id, 404);
-        abort_unless(Storage::disk('public')->exists($baseImport->stored_path), 404);
+        abort_unless(Storage::disk('documents')->exists($baseImport->stored_path), 404);
 
         return response()->download(
-            Storage::disk('public')->path($baseImport->stored_path),
+            Storage::disk('documents')->path($baseImport->stored_path),
             $baseImport->original_name
         );
     }
@@ -3491,8 +3550,8 @@ class PortalController extends Controller
         $this->ensureAdmin();
         abort_unless($baseImport->condominium_profile_id === $this->profile()->id, 404);
 
-        if ($baseImport->stored_path && Storage::disk('public')->exists($baseImport->stored_path)) {
-            Storage::disk('public')->delete($baseImport->stored_path);
+        if ($baseImport->stored_path && Storage::disk('documents')->exists($baseImport->stored_path)) {
+            Storage::disk('documents')->delete($baseImport->stored_path);
         }
 
         $baseImport->delete();
@@ -4510,11 +4569,11 @@ class PortalController extends Controller
         );
 
         if ($request->hasFile('admin_registration_file')) {
-            if (filled($profile->admin_registration_path) && Storage::disk('public')->exists($profile->admin_registration_path)) {
-                Storage::disk('public')->delete($profile->admin_registration_path);
+            if (filled($profile->admin_registration_path) && Storage::disk('documents')->exists($profile->admin_registration_path)) {
+                Storage::disk('documents')->delete($profile->admin_registration_path);
             }
 
-            $data['admin_registration_path'] = $request->file('admin_registration_file')->store('admin-registrations', 'public');
+            $data['admin_registration_path'] = $request->file('admin_registration_file')->store('admin-registrations', 'documents');
         }
 
         unset($data['admin_registration_file']);
@@ -4536,74 +4595,74 @@ class PortalController extends Controller
             }
 
             $existingPath = data_get($storedDocuments->get($key), 'path');
-            if ($existingPath && Storage::disk('public')->exists($existingPath)) {
-                Storage::disk('public')->delete($existingPath);
+            if ($existingPath && Storage::disk('documents')->exists($existingPath)) {
+                Storage::disk('documents')->delete($existingPath);
             }
 
             $uploaded = $request->file("admin_registration_documents.$key");
             $storedDocuments->put($key, [
                 'label' => $label,
                 'name' => $uploaded->getClientOriginalName(),
-                'path' => $uploaded->store('admin-registration-documents', 'public'),
+                'path' => $uploaded->store('admin-registration-documents', 'documents'),
             ]);
         }
 
         $data['admin_registration_documents'] = $storedDocuments->all();
 
         if ($request->hasFile('regulations_file')) {
-            if (filled($profile->regulations_path) && Storage::disk('public')->exists($profile->regulations_path)) {
-                Storage::disk('public')->delete($profile->regulations_path);
+            if (filled($profile->regulations_path) && Storage::disk('documents')->exists($profile->regulations_path)) {
+                Storage::disk('documents')->delete($profile->regulations_path);
             }
 
-            $data['regulations_path'] = $request->file('regulations_file')->store('regulations', 'public');
+            $data['regulations_path'] = $request->file('regulations_file')->store('regulations', 'documents');
         }
 
         if ($request->hasFile('parking_map_file')) {
-            if (filled($profile->parking_map_path) && Storage::disk('public')->exists($profile->parking_map_path)) {
-                Storage::disk('public')->delete($profile->parking_map_path);
+            if (filled($profile->parking_map_path) && Storage::disk('documents')->exists($profile->parking_map_path)) {
+                Storage::disk('documents')->delete($profile->parking_map_path);
             }
 
-            $data['parking_map_path'] = $request->file('parking_map_file')->store('parking-maps', 'public');
+            $data['parking_map_path'] = $request->file('parking_map_file')->store('parking-maps', 'documents');
         }
 
         if ($request->hasFile('property_regime_file')) {
-            if (filled($profile->property_regime_path) && Storage::disk('public')->exists($profile->property_regime_path)) {
-                Storage::disk('public')->delete($profile->property_regime_path);
+            if (filled($profile->property_regime_path) && Storage::disk('documents')->exists($profile->property_regime_path)) {
+                Storage::disk('documents')->delete($profile->property_regime_path);
             }
 
-            $data['property_regime_path'] = $request->file('property_regime_file')->store('property-regime', 'public');
+            $data['property_regime_path'] = $request->file('property_regime_file')->store('property-regime', 'documents');
         }
 
         if ($request->hasFile('cleaning_instructions_file')) {
-            if (filled($profile->cleaning_instructions_path) && Storage::disk('public')->exists($profile->cleaning_instructions_path)) {
-                Storage::disk('public')->delete($profile->cleaning_instructions_path);
+            if (filled($profile->cleaning_instructions_path) && Storage::disk('documents')->exists($profile->cleaning_instructions_path)) {
+                Storage::disk('documents')->delete($profile->cleaning_instructions_path);
             }
 
-            $data['cleaning_instructions_path'] = $request->file('cleaning_instructions_file')->store('cleaning-instructions', 'public');
+            $data['cleaning_instructions_path'] = $request->file('cleaning_instructions_file')->store('cleaning-instructions', 'documents');
         }
 
         if ($request->hasFile('cleaning_permits_file')) {
-            if (filled($profile->cleaning_permits_path) && Storage::disk('public')->exists($profile->cleaning_permits_path)) {
-                Storage::disk('public')->delete($profile->cleaning_permits_path);
+            if (filled($profile->cleaning_permits_path) && Storage::disk('documents')->exists($profile->cleaning_permits_path)) {
+                Storage::disk('documents')->delete($profile->cleaning_permits_path);
             }
 
-            $data['cleaning_permits_path'] = $request->file('cleaning_permits_file')->store('cleaning-permits', 'public');
+            $data['cleaning_permits_path'] = $request->file('cleaning_permits_file')->store('cleaning-permits', 'documents');
         }
 
         if ($request->hasFile('security_instructions_file')) {
-            if (filled($profile->security_instructions_path) && Storage::disk('public')->exists($profile->security_instructions_path)) {
-                Storage::disk('public')->delete($profile->security_instructions_path);
+            if (filled($profile->security_instructions_path) && Storage::disk('documents')->exists($profile->security_instructions_path)) {
+                Storage::disk('documents')->delete($profile->security_instructions_path);
             }
 
-            $data['security_instructions_path'] = $request->file('security_instructions_file')->store('security-instructions', 'public');
+            $data['security_instructions_path'] = $request->file('security_instructions_file')->store('security-instructions', 'documents');
         }
 
         if ($request->hasFile('security_permits_file')) {
-            if (filled($profile->security_permits_path) && Storage::disk('public')->exists($profile->security_permits_path)) {
-                Storage::disk('public')->delete($profile->security_permits_path);
+            if (filled($profile->security_permits_path) && Storage::disk('documents')->exists($profile->security_permits_path)) {
+                Storage::disk('documents')->delete($profile->security_permits_path);
             }
 
-            $data['security_permits_path'] = $request->file('security_permits_file')->store('security-permits', 'public');
+            $data['security_permits_path'] = $request->file('security_permits_file')->store('security-permits', 'documents');
         }
 
         unset(
@@ -4742,12 +4801,12 @@ class PortalController extends Controller
     {
         $this->deleteProfileFiles($profile);
         $profile->assemblyMinutes()->get()->each(function (AssemblyMinute $minute): void {
-            if (filled($minute->document_path) && Storage::disk('public')->exists($minute->document_path)) {
-                Storage::disk('public')->delete($minute->document_path);
+            if (filled($minute->document_path) && Storage::disk('documents')->exists($minute->document_path)) {
+                Storage::disk('documents')->delete($minute->document_path);
             }
 
-            if (filled($minute->convocation_path) && Storage::disk('public')->exists($minute->convocation_path)) {
-                Storage::disk('public')->delete($minute->convocation_path);
+            if (filled($minute->convocation_path) && Storage::disk('documents')->exists($minute->convocation_path)) {
+                Storage::disk('documents')->delete($minute->convocation_path);
             }
         });
         $profile->delete();
@@ -4761,16 +4820,16 @@ class PortalController extends Controller
             $stored = data_get($profile->admin_registration_documents ?? [], $document);
             $path = is_array($stored) ? ($stored['path'] ?? null) : null;
 
-            abort_if(! filled($path) || ! Storage::disk('public')->exists($path), 404);
+            abort_if(! filled($path) || ! Storage::disk('documents')->exists($path), 404);
 
-            return response()->file(Storage::disk('public')->path($path), [
+            return response()->file(Storage::disk('documents')->path($path), [
                 'Content-Type' => 'application/pdf',
             ]);
         }
 
-        abort_if(! filled($profile->admin_registration_path) || ! Storage::disk('public')->exists($profile->admin_registration_path), 404);
+        abort_if(! filled($profile->admin_registration_path) || ! Storage::disk('documents')->exists($profile->admin_registration_path), 404);
 
-        return response()->file(Storage::disk('public')->path($profile->admin_registration_path));
+        return response()->file(Storage::disk('documents')->path($profile->admin_registration_path));
     }
 
     public function updateOperations(Request $request): RedirectResponse
@@ -4831,59 +4890,59 @@ class PortalController extends Controller
         );
 
         if ($request->hasFile('regulations_file')) {
-            if (filled($profile->regulations_path) && Storage::disk('public')->exists($profile->regulations_path)) {
-                Storage::disk('public')->delete($profile->regulations_path);
+            if (filled($profile->regulations_path) && Storage::disk('documents')->exists($profile->regulations_path)) {
+                Storage::disk('documents')->delete($profile->regulations_path);
             }
 
-            $data['regulations_path'] = $request->file('regulations_file')->store('regulations', 'public');
+            $data['regulations_path'] = $request->file('regulations_file')->store('regulations', 'documents');
         }
 
         if ($request->hasFile('parking_map_file')) {
-            if (filled($profile->parking_map_path) && Storage::disk('public')->exists($profile->parking_map_path)) {
-                Storage::disk('public')->delete($profile->parking_map_path);
+            if (filled($profile->parking_map_path) && Storage::disk('documents')->exists($profile->parking_map_path)) {
+                Storage::disk('documents')->delete($profile->parking_map_path);
             }
 
-            $data['parking_map_path'] = $request->file('parking_map_file')->store('parking-maps', 'public');
+            $data['parking_map_path'] = $request->file('parking_map_file')->store('parking-maps', 'documents');
         }
 
         if ($request->hasFile('property_regime_file')) {
-            if (filled($profile->property_regime_path) && Storage::disk('public')->exists($profile->property_regime_path)) {
-                Storage::disk('public')->delete($profile->property_regime_path);
+            if (filled($profile->property_regime_path) && Storage::disk('documents')->exists($profile->property_regime_path)) {
+                Storage::disk('documents')->delete($profile->property_regime_path);
             }
 
-            $data['property_regime_path'] = $request->file('property_regime_file')->store('property-regime', 'public');
+            $data['property_regime_path'] = $request->file('property_regime_file')->store('property-regime', 'documents');
         }
 
         if ($request->hasFile('cleaning_instructions_file')) {
-            if (filled($profile->cleaning_instructions_path) && Storage::disk('public')->exists($profile->cleaning_instructions_path)) {
-                Storage::disk('public')->delete($profile->cleaning_instructions_path);
+            if (filled($profile->cleaning_instructions_path) && Storage::disk('documents')->exists($profile->cleaning_instructions_path)) {
+                Storage::disk('documents')->delete($profile->cleaning_instructions_path);
             }
 
-            $data['cleaning_instructions_path'] = $request->file('cleaning_instructions_file')->store('cleaning-instructions', 'public');
+            $data['cleaning_instructions_path'] = $request->file('cleaning_instructions_file')->store('cleaning-instructions', 'documents');
         }
 
         if ($request->hasFile('cleaning_permits_file')) {
-            if (filled($profile->cleaning_permits_path) && Storage::disk('public')->exists($profile->cleaning_permits_path)) {
-                Storage::disk('public')->delete($profile->cleaning_permits_path);
+            if (filled($profile->cleaning_permits_path) && Storage::disk('documents')->exists($profile->cleaning_permits_path)) {
+                Storage::disk('documents')->delete($profile->cleaning_permits_path);
             }
 
-            $data['cleaning_permits_path'] = $request->file('cleaning_permits_file')->store('cleaning-permits', 'public');
+            $data['cleaning_permits_path'] = $request->file('cleaning_permits_file')->store('cleaning-permits', 'documents');
         }
 
         if ($request->hasFile('security_instructions_file')) {
-            if (filled($profile->security_instructions_path) && Storage::disk('public')->exists($profile->security_instructions_path)) {
-                Storage::disk('public')->delete($profile->security_instructions_path);
+            if (filled($profile->security_instructions_path) && Storage::disk('documents')->exists($profile->security_instructions_path)) {
+                Storage::disk('documents')->delete($profile->security_instructions_path);
             }
 
-            $data['security_instructions_path'] = $request->file('security_instructions_file')->store('security-instructions', 'public');
+            $data['security_instructions_path'] = $request->file('security_instructions_file')->store('security-instructions', 'documents');
         }
 
         if ($request->hasFile('security_permits_file')) {
-            if (filled($profile->security_permits_path) && Storage::disk('public')->exists($profile->security_permits_path)) {
-                Storage::disk('public')->delete($profile->security_permits_path);
+            if (filled($profile->security_permits_path) && Storage::disk('documents')->exists($profile->security_permits_path)) {
+                Storage::disk('documents')->delete($profile->security_permits_path);
             }
 
-            $data['security_permits_path'] = $request->file('security_permits_file')->store('security-permits', 'public');
+            $data['security_permits_path'] = $request->file('security_permits_file')->store('security-permits', 'documents');
         }
 
         unset(
@@ -4907,10 +4966,10 @@ class PortalController extends Controller
     {
         $profile = $this->profile();
 
-        abort_if(! filled($profile->regulations_path) || ! Storage::disk('public')->exists($profile->regulations_path), 404);
+        abort_if(! filled($profile->regulations_path) || ! Storage::disk('documents')->exists($profile->regulations_path), 404);
 
         return response()->file(
-            Storage::disk('public')->path($profile->regulations_path),
+            Storage::disk('documents')->path($profile->regulations_path),
             ['Content-Type' => 'application/pdf']
         );
     }
@@ -4929,9 +4988,9 @@ class PortalController extends Controller
             default => null,
         };
 
-        abort_if(! filled($path) || ! Storage::disk('public')->exists($path), 404);
+        abort_if(! filled($path) || ! Storage::disk('documents')->exists($path), 404);
 
-        return response()->file(Storage::disk('public')->path($path), [
+        return response()->file(Storage::disk('documents')->path($path), [
             'Content-Type' => 'application/pdf',
         ]);
     }
@@ -4945,9 +5004,9 @@ class PortalController extends Controller
             default => null,
         };
 
-        abort_if(! filled($path) || ! Storage::disk('public')->exists($path), 404);
+        abort_if(! filled($path) || ! Storage::disk('documents')->exists($path), 404);
 
-        return response()->file(Storage::disk('public')->path($path), [
+        return response()->file(Storage::disk('documents')->path($path), [
             'Content-Type' => 'application/pdf',
         ]);
     }
@@ -4976,8 +5035,8 @@ class PortalController extends Controller
             abort_if($field === null, 404);
 
             $path = $profile->{$field};
-            if (filled($path) && Storage::disk('public')->exists($path)) {
-                Storage::disk('public')->delete($path);
+            if (filled($path) && Storage::disk('documents')->exists($path)) {
+                Storage::disk('documents')->delete($path);
             }
 
             $updates[$field] = '';
@@ -5037,11 +5096,11 @@ class PortalController extends Controller
         ]);
 
         if ($request->hasFile('document_file')) {
-            $data['document_path'] = $request->file('document_file')->store('assembly-minutes', 'public');
+            $data['document_path'] = $request->file('document_file')->store('assembly-minutes', 'documents');
         }
 
         if ($request->hasFile('convocation_file')) {
-            $data['convocation_path'] = $request->file('convocation_file')->store('assembly-convocations', 'public');
+            $data['convocation_path'] = $request->file('convocation_file')->store('assembly-convocations', 'documents');
         }
 
         unset($data['document_file'], $data['convocation_file']);
@@ -5064,9 +5123,9 @@ class PortalController extends Controller
         $profile = $this->profile();
 
         abort_if($minute->condominium_profile_id !== $profile->id, 404);
-        abort_if(! filled($minute->document_path) || ! Storage::disk('public')->exists($minute->document_path), 404);
+        abort_if(! filled($minute->document_path) || ! Storage::disk('documents')->exists($minute->document_path), 404);
 
-        return response()->file(Storage::disk('public')->path($minute->document_path));
+        return response()->file(Storage::disk('documents')->path($minute->document_path));
     }
 
     public function assemblyMinuteConvocation(AssemblyMinute $minute): BinaryFileResponse
@@ -5074,9 +5133,9 @@ class PortalController extends Controller
         $profile = $this->profile();
 
         abort_if($minute->condominium_profile_id !== $profile->id, 404);
-        abort_if(! filled($minute->convocation_path) || ! Storage::disk('public')->exists($minute->convocation_path), 404);
+        abort_if(! filled($minute->convocation_path) || ! Storage::disk('documents')->exists($minute->convocation_path), 404);
 
-        return response()->file(Storage::disk('public')->path($minute->convocation_path), [
+        return response()->file(Storage::disk('documents')->path($minute->convocation_path), [
             'Content-Type' => 'application/pdf',
         ]);
     }
@@ -5085,12 +5144,12 @@ class PortalController extends Controller
     {
         $this->ensureAdmin();
 
-        if (filled($minute->document_path) && Storage::disk('public')->exists($minute->document_path)) {
-            Storage::disk('public')->delete($minute->document_path);
+        if (filled($minute->document_path) && Storage::disk('documents')->exists($minute->document_path)) {
+            Storage::disk('documents')->delete($minute->document_path);
         }
 
-        if (filled($minute->convocation_path) && Storage::disk('public')->exists($minute->convocation_path)) {
-            Storage::disk('public')->delete($minute->convocation_path);
+        if (filled($minute->convocation_path) && Storage::disk('documents')->exists($minute->convocation_path)) {
+            Storage::disk('documents')->delete($minute->convocation_path);
         }
 
         $minute->delete();
@@ -5125,6 +5184,7 @@ class PortalController extends Controller
             'role' => $data['role'],
             'condominium_profile_id' => $data['condominium_profile_id'] ?? null,
             'password' => Hash::make($data['password']),
+            'access_approved_at' => now(),
         ]);
 
         return redirect()
@@ -5151,6 +5211,7 @@ class PortalController extends Controller
         ]);
 
         $payload = [
+            'access_approved_at' => now(),
             'name' => $data['name'],
             'email' => $data['email'],
             'phone' => $data['phone'],
@@ -5209,7 +5270,7 @@ class PortalController extends Controller
 
     private function navigation(): array
     {
-        return [
+        $groups = [
             [
                 'section' => 'Vista general',
                 'items' => [
@@ -5264,6 +5325,10 @@ class PortalController extends Controller
                 ],
             ],
         ];
+
+        return Auth::user()?->isAdmin()
+            ? $groups
+            : array_values(array_filter($groups, fn (array $group): bool => $group['section'] !== 'Administración'));
     }
 
     private function decideQuoteRequest(Request $request, QuoteRequest $quoteRequest, string $status, string $message): RedirectResponse
@@ -5811,11 +5876,11 @@ class PortalController extends Controller
             ->where('stored_path', '!=', '')
             ->get()
             ->first(function (BillingBaseImport $baseImport) use ($fileHash): bool {
-                if (! Storage::disk('public')->exists($baseImport->stored_path)) {
+                if (! Storage::disk('documents')->exists($baseImport->stored_path)) {
                     return false;
                 }
 
-                $storedHash = hash_file('sha256', Storage::disk('public')->path($baseImport->stored_path));
+                $storedHash = hash_file('sha256', Storage::disk('documents')->path($baseImport->stored_path));
 
                 if (! hash_equals($storedHash, $fileHash)) {
                     return false;
@@ -6609,7 +6674,7 @@ class PortalController extends Controller
             ? $profile->debt_letter_template_path
             : $profile->no_debt_letter_template_path;
 
-        if ($storedPath && Storage::disk('public')->exists($storedPath)) {
+        if ($storedPath && Storage::disk('documents')->exists($storedPath)) {
             return $storedPath;
         }
 
@@ -6628,8 +6693,8 @@ class PortalController extends Controller
             return null;
         }
 
-        if (! str_starts_with($templatePath, DIRECTORY_SEPARATOR) && Storage::disk('public')->exists($templatePath)) {
-            return Storage::disk('public')->path($templatePath);
+        if (! str_starts_with($templatePath, DIRECTORY_SEPARATOR) && Storage::disk('documents')->exists($templatePath)) {
+            return Storage::disk('documents')->path($templatePath);
         }
 
         return is_file($templatePath) ? $templatePath : null;
@@ -7075,20 +7140,22 @@ class PortalController extends Controller
                 ->values();
         }
 
+        $receiptMode = $request->input('receipt_mode', 'single');
+
         $data = $request->validate([
-            'receipt_mode' => ['required', Rule::in(['single', 'range'])],
+            'receipt_mode' => ['nullable', Rule::in(['single', 'range'])],
             'period' => [
-                Rule::requiredIf(fn (): bool => $request->input('receipt_mode') === 'single'),
+                Rule::requiredIf(fn () => $receiptMode === 'single'),
                 'nullable',
                 'date_format:Y-m',
             ],
             'start_period' => [
-                Rule::requiredIf(fn (): bool => $request->input('receipt_mode') === 'range'),
+                Rule::requiredIf(fn () => $receiptMode === 'range'),
                 'nullable',
                 'date_format:Y-m',
             ],
             'end_period' => [
-                Rule::requiredIf(fn (): bool => $request->input('receipt_mode') === 'range'),
+                Rule::requiredIf(fn () => $receiptMode === 'range'),
                 'nullable',
                 'date_format:Y-m',
             ],
@@ -7097,7 +7164,7 @@ class PortalController extends Controller
 
         $amountDue = (float) $data['condominium_amount_due'];
 
-        if ($data['receipt_mode'] === 'single') {
+        if ($receiptMode === 'single') {
             return collect([
                 $this->condominiumReceiptPeriodPayload((string) $data['period'], $amountDue),
             ]);
@@ -8442,16 +8509,16 @@ class PortalController extends Controller
             $profile->no_debt_letter_template_path,
             $profile->report_signature_path,
         ]) as $path) {
-            if (Storage::disk('public')->exists($path)) {
-                Storage::disk('public')->delete($path);
+            if (Storage::disk('documents')->exists($path)) {
+                Storage::disk('documents')->delete($path);
             }
         }
 
         foreach (($profile->admin_registration_documents ?? []) as $document) {
             $path = is_array($document) ? ($document['path'] ?? null) : null;
 
-            if ($path && Storage::disk('public')->exists($path)) {
-                Storage::disk('public')->delete($path);
+            if ($path && Storage::disk('documents')->exists($path)) {
+                Storage::disk('documents')->delete($path);
             }
         }
     }
@@ -8489,34 +8556,34 @@ class PortalController extends Controller
                 $profile->no_debt_letter_template_path,
                 $profile->report_signature_path,
             ]) as $path) {
-                if (Storage::disk('public')->exists($path)) {
-                    Storage::disk('public')->delete($path);
+                if (Storage::disk('documents')->exists($path)) {
+                    Storage::disk('documents')->delete($path);
                 }
             }
 
             foreach (($profile->admin_registration_documents ?? []) as $document) {
                 $path = is_array($document) ? ($document['path'] ?? null) : null;
 
-                if ($path && Storage::disk('public')->exists($path)) {
-                    Storage::disk('public')->delete($path);
+                if ($path && Storage::disk('documents')->exists($path)) {
+                    Storage::disk('documents')->delete($path);
                 }
             }
         }
 
         AssemblyMinute::query()->get()->each(function (AssemblyMinute $minute): void {
-            if (filled($minute->document_path) && Storage::disk('public')->exists($minute->document_path)) {
-                Storage::disk('public')->delete($minute->document_path);
+            if (filled($minute->document_path) && Storage::disk('documents')->exists($minute->document_path)) {
+                Storage::disk('documents')->delete($minute->document_path);
             }
 
-            if (filled($minute->convocation_path) && Storage::disk('public')->exists($minute->convocation_path)) {
-                Storage::disk('public')->delete($minute->convocation_path);
+            if (filled($minute->convocation_path) && Storage::disk('documents')->exists($minute->convocation_path)) {
+                Storage::disk('documents')->delete($minute->convocation_path);
             }
         });
         AssemblyMinute::query()->delete();
 
         MaintenanceExpense::query()->get()->each(function (MaintenanceExpense $expense): void {
-            if (filled($expense->document_path) && Storage::disk('public')->exists($expense->document_path)) {
-                Storage::disk('public')->delete($expense->document_path);
+            if (filled($expense->document_path) && Storage::disk('documents')->exists($expense->document_path)) {
+                Storage::disk('documents')->delete($expense->document_path);
             }
         });
         MaintenanceExpense::query()->delete();

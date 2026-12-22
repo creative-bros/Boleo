@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Concerns;
 use App\Models\CondominiumProfile;
 use App\Models\ImportedResidentAccount;
 use App\Models\Unit;
+use App\Support\BillingWorkbook;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -52,7 +53,7 @@ trait BillingReports
         $this->ensureAdmin();
         $data = $request->validate([
             'condominium_profile_id' => ['required', 'integer', 'exists:condominium_profiles,id'],
-            'report' => ['required', Rule::in(['base-excel', 'base', 'debtors', 'captured', 'month-payments', 'overdue', 'boleo-maintenance', 'boleo-tags'])],
+            'report' => ['required', Rule::in(['base-excel', 'base', 'base-detail', 'debtors', 'captured', 'month-payments', 'overdue', 'boleo-maintenance', 'boleo-tags'])],
             'date' => ['required_if:report,captured', 'nullable', 'date_format:Y-m-d'],
         ]);
         $profile = CondominiumProfile::findOrFail($data['condominium_profile_id']);
@@ -119,7 +120,7 @@ trait BillingReports
                 $entries[] = [null, $account];
             }
         }
-        if ($type === 'base-excel') {
+        if (in_array($type, ['base', 'base-excel'], true)) {
             $workbookEntries = array_map(fn (array $entry): array => [
                 'unit' => $entry[0], 'account' => $entry[1],
                 'rows' => $this->reportStatementRows($entry[1], $entry[0], $profile)->map(function (array $row): array {
@@ -128,7 +129,7 @@ trait BillingReports
                     return $row;
                 })->all(),
             ], $entries);
-            $path = (new \App\Support\BillingWorkbook)->create($workbookEntries);
+            $path = (new BillingWorkbook)->create($workbookEntries);
 
             return response()->streamDownload(function () use ($path): void {
                 try {
@@ -148,7 +149,7 @@ trait BillingReports
             $identity = [$profile->commercial_name, $unit?->tower ?? $account?->tower,
                 $unit?->unit_number ?? $account?->unit_number, $unit?->owner_name ?? $account?->owner_name];
             $statement = $this->reportStatementRows($account, $unit, $profile);
-            if ($type === 'base') {
+            if ($type === 'base-detail') {
                 if ($statement->isEmpty()) {
                     $rows[] = [...$identity, '', 'Sin recibos registrados', '', '', '', 'Sin información', ''];
                 }
@@ -181,9 +182,24 @@ trait BillingReports
             }
             $rows[] = [...$identity, $debt, $months, $cutoff->format('Y-m'), $special ? '1000.00' : '', $tag];
         }
-        $headers = $type === 'base'
+        $headers = $type === 'base-detail'
             ? ['Condominio', 'Torre', 'Departamento', 'Propietario', 'Periodo', 'Concepto', 'Exigible', 'Pagado', 'Adeudo', 'Estatus', 'Corte']
             : ['Condominio', 'Torre', 'Departamento', 'Propietario', 'Adeudo', 'Meses identificados con adeudo', 'Corte', 'Cuota base', 'TAG vehicular'];
+
+        if ($type === 'base-detail') {
+            $path = (new BillingWorkbook)->createDetail($headers, $rows, $profile->commercial_name);
+
+            return response()->streamDownload(function () use ($path): void {
+                try {
+                    readfile($path);
+                } finally {
+                    @unlink($path);
+                }
+            }, 'Desglose-'.$profile->id.'-'.now()->format('Y-m-d').'.xlsx', [
+                'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                'Cache-Control' => 'private, no-store',
+            ]);
+        }
 
         return $this->billingCsv($type, $profile->id, $headers, $rows);
     }

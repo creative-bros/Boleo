@@ -298,6 +298,7 @@ class AccountStatusLetterPdf extends Fpdi
                 $this->Ln($paragraph['drawing_height_mm'] > 0
                     ? max($paragraph['drawing_height_mm'], 4.5)
                     : 4.2);
+
                 continue;
             }
 
@@ -322,6 +323,7 @@ class AccountStatusLetterPdf extends Fpdi
 
             if (! $signatureDrawn && $this->isAtentamenteLine($text)) {
                 $drawSignatureAfterNextLine = true;
+
                 continue;
             }
 
@@ -366,8 +368,8 @@ class AccountStatusLetterPdf extends Fpdi
             return null;
         }
 
-        if (! str_starts_with($this->templatePath, DIRECTORY_SEPARATOR) && Storage::disk('public')->exists($this->templatePath)) {
-            return Storage::disk('public')->path($this->templatePath);
+        if (! str_starts_with($this->templatePath, DIRECTORY_SEPARATOR) && Storage::disk('documents')->exists($this->templatePath)) {
+            return Storage::disk('documents')->path($this->templatePath);
         }
 
         return is_file($this->templatePath) ? $this->templatePath : null;
@@ -397,10 +399,7 @@ class AccountStatusLetterPdf extends Fpdi
     {
         $normalized = trim(mb_strtoupper($text, 'UTF-8'), " \t\n\r\0\x0B.,");
 
-        return in_array($normalized, [
-            'ATENTAMENTE',
-            'ADMINISTRADOR PROFESIONAL',
-        ], true);
+        return $normalized === 'ATENTAMENTE';
     }
 
     private function statusLabel(): string

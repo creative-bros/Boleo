@@ -4,7 +4,7 @@ Portal de administracion condominal construido con Laravel.
 
 ## Modulos principales
 
-- Login, registro y recuperacion de cuenta
+- Login, alta de cuentas por administrador y recuperacion de cuenta
 - Dashboard administrativo
 - Unidades y residentes
 - Cobranza, pagos, estado de cuenta y PDFs
@@ -18,10 +18,13 @@ Portal de administracion condominal construido con Laravel.
 composer install
 cp .env.example .env
 php artisan key:generate
-php artisan migrate --seed
+php artisan migrate
+php artisan security:create-admin tu-correo@example.com
 npm install
 php artisan serve
 ```
+
+Para usar HTTP en desarrollo local, configura `APP_ENV=local`, `APP_URL=http://localhost:8000` y `SESSION_SECURE_COOKIE=false` en `.env`.
 
 ## Deploy en Railway
 
@@ -40,8 +43,12 @@ APP_URL=https://tu-dominio.up.railway.app
 DB_CONNECTION=sqlite
 DB_DATABASE=/data/database.sqlite
 FILESYSTEM_PUBLIC_ROOT=/data/storage/public
-FILESYSTEM_DISK=public
+FILESYSTEM_DOCUMENTS_ROOT=/data/storage/documents
+FILESYSTEM_PRIVATE_ROOT=/data/storage/private
+FILESYSTEM_DISK=documents
 SESSION_DRIVER=database
+SESSION_SECURE_COOKIE=true
+SESSION_LIFETIME=120
 CACHE_STORE=file
 QUEUE_CONNECTION=sync
 LOG_CHANNEL=stack
@@ -67,10 +74,36 @@ DB_BACKUP_URL=${{Postgres.DATABASE_URL}}
 Los PDFs y archivos adjuntos se guardan en:
 
 ```env
-FILESYSTEM_PUBLIC_ROOT=/data/storage/public
+FILESYSTEM_DOCUMENTS_ROOT=/data/storage/documents
+FILESYSTEM_PRIVATE_ROOT=/data/storage/private
 ```
 
-El script `railway-start.sh` crea las carpetas necesarias, ejecuta migraciones sin borrar datos y vuelve a enlazar `public/storage` al volumen. Si no existe un volumen montado en `/data`, Railway usara almacenamiento del contenedor y los datos podrian perderse al reconstruir la imagen.
+El script `railway-start.sh` ejecuta migraciones, retira el enlace `public/storage` y traslada los archivos heredados de `FILESYSTEM_PUBLIC_ROOT` al disco privado `documents`. Verifica cada copia antes de retirar el original; un conflicto detiene el arranque. Las descargas pasan por los controladores con permisos o por enlaces firmados. No ejecutes `storage:link`. Si no existe un volumen montado en `/data`, Railway usara almacenamiento del contenedor y los datos podrian perderse al reconstruir la imagen.
+
+### Actualizacion de seguridad de diciembre de 2026
+
+El registro publico esta cerrado. Los administradores crean las cuentas desde Altas; los auxiliares autorizados conservan lectura global de los condominios, PDFs y reservas. Las cuentas con rol residente no pueden abrir las pantallas administrativas ni sus descargas, que contienen datos de multiples unidades. Un portal individual para residentes requiere vistas y permisos propios.
+
+La migracion invalida las sesiones y los tokens de "Recordarme" anteriores. Las cuentas auxiliares existentes requieren revision: un administrador debe editar y guardar cada cuenta autorizada en Altas. No se aprueban automaticamente porque las cuentas creadas por registro publico no se distinguian de las creadas por administradores.
+
+Se conserva por solicitud expresa el acceso de recuperacion con las credenciales fijas originales del administrador. Si la autenticacion normal falla, esa combinacion puede crear la cuenta o restablecer su contraseña y permitir el acceso. Cambiar la contraseña no desactiva este mecanismo: quien conozca las credenciales fijas conserva acceso administrativo. Este riesgo sigue abierto y las auditorias de dependencias no lo detectan.
+
+La migracion conserva las contraseñas administrativas. Para asignarle una contraseña nueva mediante consola, ejecuta en el contenedor de la aplicacion:
+
+```bash
+php artisan security:create-admin admin@boleo.mx --reset-password
+```
+
+El comando solicita y confirma la contraseña sin mostrarla, exige al menos 12 caracteres y revoca sesiones y tokens anteriores. Para una instalacion nueva, usa `security:create-admin tu-correo@example.com` sin `--reset-password`. El seeder ya no crea cuentas con credenciales fijas.
+
+Las dependencias corregidas estan fijadas en `composer.lock` y `package-lock.json`; despliega con `composer install` y `npm ci`. SheetJS se instala desde su [distribucion oficial](https://docs.sheetjs.com/docs/getting-started/installation/nodejs/) porque npm mantiene una version antigua vulnerable. Verifica antes de publicar:
+
+```bash
+composer audit --locked
+npm audit
+php artisan test
+npm run build
+```
 
 ## Respaldo de base de datos
 

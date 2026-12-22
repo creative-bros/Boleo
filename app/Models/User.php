@@ -27,6 +27,7 @@ class User extends Authenticatable
         'role',
         'condominium_profile_id',
         'password',
+        'access_approved_at',
     ];
 
     /**
@@ -49,6 +50,7 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'access_approved_at' => 'datetime',
         ];
     }
 

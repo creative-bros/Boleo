@@ -28,7 +28,7 @@ class ReportSignatureImage
             throw new RuntimeException('No se pudo guardar la firma.');
         }
 
-        Storage::disk('public')->put($path, $contents);
+        Storage::disk('documents')->put($path, $contents);
 
         return $path;
     }
