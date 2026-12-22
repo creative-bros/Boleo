@@ -2,6 +2,7 @@ import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  Modal,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -36,6 +37,8 @@ export default function HomeScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<TabKey>('vencidas');
+  const [menuOpen, setMenuOpen] = useState(false);
+  const activeTabLabel = TABS.find((tab) => tab.key === activeTab)?.label ?? '';
 
   const load = useCallback(async () => {
     try {
@@ -120,19 +123,36 @@ export default function HomeScreen() {
               <Text style={styles.uploadButtonText}>Subir comprobante de pago</Text>
             </Pressable>
 
-            <View style={styles.tabBar}>
-              {TABS.map((tab) => (
-                <Pressable
-                  key={tab.key}
-                  style={[styles.tabButton, activeTab === tab.key ? styles.tabButtonActive : null]}
-                  onPress={() => setActiveTab(tab.key)}
-                >
-                  <Text style={activeTab === tab.key ? styles.tabLabelActive : styles.tabLabel}>
-                    {tab.label}
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
+            <Pressable style={styles.menuBar} onPress={() => setMenuOpen(true)}>
+              <Text style={styles.menuIcon}>☰</Text>
+              <Text style={styles.menuLabel}>{activeTabLabel}</Text>
+            </Pressable>
+
+            <Modal
+              visible={menuOpen}
+              transparent
+              animationType="fade"
+              onRequestClose={() => setMenuOpen(false)}
+            >
+              <Pressable style={styles.menuOverlay} onPress={() => setMenuOpen(false)}>
+                <View style={styles.menuSheet}>
+                  {TABS.map((tab) => (
+                    <Pressable
+                      key={tab.key}
+                      style={[styles.menuOption, activeTab === tab.key ? styles.menuOptionActive : null]}
+                      onPress={() => {
+                        setActiveTab(tab.key);
+                        setMenuOpen(false);
+                      }}
+                    >
+                      <Text style={activeTab === tab.key ? styles.menuOptionTextActive : styles.menuOptionText}>
+                        {tab.label}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+              </Pressable>
+            </Modal>
 
             <View style={styles.section}>
               {cuenta[activeTab].map((row: HistorialRow, index: number) => (
@@ -177,11 +197,24 @@ const styles = StyleSheet.create({
   summaryNote: { fontSize: 12, fontFamily: fonts.regular, color: colors.muted, marginTop: 10 },
   uploadButton: { backgroundColor: colors.primary, borderRadius: 12, paddingVertical: 14, alignItems: 'center', marginTop: 20 },
   uploadButtonText: { color: colors.white, fontFamily: fonts.bold, fontSize: 15 },
-  tabBar: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 24 },
-  tabButton: { paddingVertical: 8, paddingHorizontal: 14, borderRadius: 999, backgroundColor: colors.panel },
-  tabButtonActive: { backgroundColor: colors.primary },
-  tabLabel: { fontSize: 13, fontFamily: fonts.semiBold, color: colors.muted },
-  tabLabelActive: { fontSize: 13, fontFamily: fonts.semiBold, color: colors.white },
+  menuBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: colors.panel,
+    borderRadius: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    marginTop: 24,
+  },
+  menuIcon: { fontSize: 18, color: colors.primary },
+  menuLabel: { fontSize: 15, fontFamily: fonts.bold, color: colors.text },
+  menuOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'center', padding: 24 },
+  menuSheet: { backgroundColor: colors.white, borderRadius: 16, overflow: 'hidden' },
+  menuOption: { paddingVertical: 16, paddingHorizontal: 20, borderBottomWidth: 1, borderBottomColor: colors.border },
+  menuOptionActive: { backgroundColor: colors.primarySoft },
+  menuOptionText: { fontSize: 15, fontFamily: fonts.medium, color: colors.text },
+  menuOptionTextActive: { fontSize: 15, fontFamily: fonts.bold, color: colors.primary },
   section: { marginTop: 18 },
   sectionTitle: { fontSize: 16, fontFamily: fonts.bold, color: colors.text, marginBottom: 10 },
   rowCard: {
