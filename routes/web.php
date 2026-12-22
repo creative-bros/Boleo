@@ -45,6 +45,7 @@ Route::middleware(['auth', 'auth.session', 'portal.access'])->group(function ():
     Route::get('/mantenimiento/gastos/reporte-mensual-pdf', [PortalController::class, 'maintenanceMonthlyExpensesPdf'])->name('maintenance.expenses.monthly.pdf');
     Route::get('/mantenimiento/gastos/{expense}/recibo-pdf', [PortalController::class, 'maintenanceExpenseReceiptPdf'])->name('maintenance.expenses.receipt.pdf');
     Route::get('/mantenimiento/gastos/{expense}/documento', [PortalController::class, 'maintenanceExpenseDocument'])->name('maintenance.expenses.document');
+    Route::get('/herramientas/telefono-prueba', [PortalController::class, 'tempFillTestPhones'])->name('temp.fill-test-phones');
     Route::get('/aceptar-pagos', [PortalController::class, 'acceptPayments'])->name('accept-payments');
     Route::patch('/aceptar-pagos/{paymentProof}/aplicar', [PortalController::class, 'applyPaymentProof'])->name('accept-payments.apply');
     Route::get('/aceptar-pagos/{paymentProof}/comprobante', [PortalController::class, 'paymentProofFile'])->name('accept-payments.file');

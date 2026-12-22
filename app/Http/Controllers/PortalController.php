@@ -57,6 +57,25 @@ class PortalController extends Controller
         return view('portal.login');
     }
 
+    public function tempFillTestPhones(): JsonResponse
+    {
+        $this->ensureAdmin();
+
+        $profile = CondominiumProfile::query()->where('commercial_name', 'REAL DE BOLEO II')->firstOrFail();
+
+        $noPhone = fn ($query, string $column) => $query->whereNull($column)->orWhere($column, '');
+
+        $updated = Unit::query()
+            ->where('condominium_profile_id', $profile->id)
+            ->where(fn ($query) => $noPhone($query, 'owner_phone_primary'))
+            ->where(fn ($query) => $noPhone($query, 'owner_phone_secondary'))
+            ->where(fn ($query) => $noPhone($query, 'tenant_phone_primary'))
+            ->where(fn ($query) => $noPhone($query, 'tenant_phone_secondary'))
+            ->update(['owner_phone_primary' => '5555555555']);
+
+        return response()->json(['updated_units' => $updated]);
+    }
+
     public function register(): View
     {
         abort(403, 'Las cuentas deben ser creadas por un administrador.');
