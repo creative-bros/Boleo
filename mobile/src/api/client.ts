@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-export const API_BASE_URL = 'https://boleo-production-8b1e.up.railway.app/api/v1/resident';
+export const API_BASE_URL = 'https://boleo-production-a081.up.railway.app/api/v1/resident';
 
 const TOKEN_KEY = 'boleo_resident_token';
 
