@@ -29,6 +29,7 @@ class AccountController extends Controller
 
         $historial = collect($rows)->map(fn (array $row): array => [
             'concepto' => $row['name'],
+            'tipo' => $row['receipt_type'] ?? 'ordinaria',
             'estatus' => $row['status'],
             'exigible' => (float) ($row['exigible_raw'] ?? 0),
             'pagado' => (float) ($row['paid_raw'] ?? 0),
@@ -37,6 +38,8 @@ class AccountController extends Controller
         ])->values();
 
         $vencidas = $historial->where('vencido', true)->values();
+        $ordinarias = $historial->where('tipo', 'ordinaria')->values();
+        $extraordinarias = $historial->where('tipo', 'extraordinaria')->values();
         $montoTotal = $historial->sum('exigible');
         $pagadoTotal = $historial->sum('pagado');
         $adeudoTotal = (float) ($summary['pending_amount'] ?? 0);
@@ -57,6 +60,8 @@ class AccountController extends Controller
                 'al_corriente' => $adeudoTotal < 0.01,
             ],
             'vencidas' => $vencidas,
+            'ordinarias' => $ordinarias,
+            'extraordinarias' => $extraordinarias,
             'historial' => $historial,
         ]);
     }

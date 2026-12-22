@@ -13,11 +13,20 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { apiRequest } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { colors, fonts } from '../theme';
-import type { Cuenta } from '../types';
+import type { Cuenta, HistorialRow } from '../types';
 
 function money(value: number): string {
   return `$${value.toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
+
+type TabKey = 'vencidas' | 'ordinarias' | 'extraordinarias' | 'historial';
+
+const TABS: { key: TabKey; label: string }[] = [
+  { key: 'vencidas', label: 'Vencidas' },
+  { key: 'ordinarias', label: 'Ordinarias' },
+  { key: 'extraordinarias', label: 'Extraordinarias' },
+  { key: 'historial', label: 'Historial' },
+];
 
 export default function HomeScreen() {
   const router = useRouter();
@@ -26,6 +35,7 @@ export default function HomeScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<TabKey>('vencidas');
 
   const load = useCallback(async () => {
     try {
@@ -110,22 +120,26 @@ export default function HomeScreen() {
               <Text style={styles.uploadButtonText}>Subir comprobante de pago</Text>
             </Pressable>
 
-            {cuenta.vencidas.length > 0 ? (
-              <View style={styles.section}>
-                <Text style={styles.sectionTitle}>Cuotas vencidas</Text>
-                {cuenta.vencidas.map((row, index) => (
-                  <View key={`${row.concepto}-${index}`} style={styles.rowCardVencida}>
-                    <Text style={styles.rowConcept}>{row.concepto}</Text>
-                    <Text style={styles.rowAmountDanger}>{money(row.adeudo)}</Text>
-                  </View>
-                ))}
-              </View>
-            ) : null}
+            <View style={styles.tabBar}>
+              {TABS.map((tab) => (
+                <Pressable
+                  key={tab.key}
+                  style={[styles.tabButton, activeTab === tab.key ? styles.tabButtonActive : null]}
+                  onPress={() => setActiveTab(tab.key)}
+                >
+                  <Text style={activeTab === tab.key ? styles.tabLabelActive : styles.tabLabel}>
+                    {tab.label}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
 
             <View style={styles.section}>
-              <Text style={styles.sectionTitle}>Historial</Text>
-              {cuenta.historial.map((row, index) => (
-                <View key={`${row.concepto}-h-${index}`} style={styles.rowCard}>
+              {cuenta[activeTab].map((row: HistorialRow, index: number) => (
+                <View
+                  key={`${row.concepto}-${activeTab}-${index}`}
+                  style={row.vencido ? styles.rowCardVencida : styles.rowCard}
+                >
                   <View style={{ flex: 1 }}>
                     <Text style={styles.rowConcept}>{row.concepto}</Text>
                     <Text style={styles.rowStatus}>{row.estatus}</Text>
@@ -135,8 +149,8 @@ export default function HomeScreen() {
                   </Text>
                 </View>
               ))}
-              {cuenta.historial.length === 0 ? (
-                <Text style={styles.emptyText}>Aún no hay movimientos registrados.</Text>
+              {cuenta[activeTab].length === 0 ? (
+                <Text style={styles.emptyText}>No hay movimientos en esta categoría.</Text>
               ) : null}
             </View>
           </>
@@ -163,7 +177,12 @@ const styles = StyleSheet.create({
   summaryNote: { fontSize: 12, fontFamily: fonts.regular, color: colors.muted, marginTop: 10 },
   uploadButton: { backgroundColor: colors.primary, borderRadius: 12, paddingVertical: 14, alignItems: 'center', marginTop: 20 },
   uploadButtonText: { color: colors.white, fontFamily: fonts.bold, fontSize: 15 },
-  section: { marginTop: 26 },
+  tabBar: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 24 },
+  tabButton: { paddingVertical: 8, paddingHorizontal: 14, borderRadius: 999, backgroundColor: colors.panel },
+  tabButtonActive: { backgroundColor: colors.primary },
+  tabLabel: { fontSize: 13, fontFamily: fonts.semiBold, color: colors.muted },
+  tabLabelActive: { fontSize: 13, fontFamily: fonts.semiBold, color: colors.white },
+  section: { marginTop: 18 },
   sectionTitle: { fontSize: 16, fontFamily: fonts.bold, color: colors.text, marginBottom: 10 },
   rowCard: {
     flexDirection: 'row',

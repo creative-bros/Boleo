@@ -14,6 +14,7 @@ export type UnitInfo = {
 
 export type HistorialRow = {
   concepto: string;
+  tipo: 'ordinaria' | 'extraordinaria';
   estatus: string;
   exigible: number;
   pagado: number;
@@ -33,6 +34,8 @@ export type Cuenta = {
   unit: UnitInfo;
   resumen: CuentaResumen;
   vencidas: HistorialRow[];
+  ordinarias: HistorialRow[];
+  extraordinarias: HistorialRow[];
   historial: HistorialRow[];
 };
 
