@@ -99,7 +99,7 @@
 
                     singleFields.forEach((field) => {
                         const disabled = mode !== 'single';
-                        field.hidden = disabled;
+                        field.classList.toggle('is-collapsed', disabled);
                         field.querySelectorAll('input, select, textarea').forEach((input) => {
                             input.disabled = disabled;
                         });
@@ -107,7 +107,7 @@
 
                     rangeFields.forEach((field) => {
                         const disabled = mode !== 'range';
-                        field.hidden = disabled;
+                        field.classList.toggle('is-collapsed', disabled);
                         field.querySelectorAll('input, select, textarea').forEach((input) => {
                             input.disabled = disabled;
                         });
@@ -144,7 +144,7 @@
 
                     singleFields.forEach((field) => {
                         const disabled = mode !== 'single';
-                        field.hidden = disabled;
+                        field.classList.toggle('is-collapsed', disabled);
                         field.querySelectorAll('input, select, textarea').forEach((input) => {
                             input.disabled = disabled;
                         });
@@ -152,7 +152,7 @@
 
                     rangeFields.forEach((field) => {
                         const disabled = mode !== 'range';
-                        field.hidden = disabled;
+                        field.classList.toggle('is-collapsed', disabled);
                         field.querySelectorAll('input, select, textarea').forEach((input) => {
                             input.disabled = disabled;
                         });

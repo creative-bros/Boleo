@@ -178,15 +178,15 @@
                             <option value="range" @selected($receiptCreatorMode === 'range')>Varios meses</option>
                         </select>
                     </label>
-                    <label class="field" data-condominium-receipt-single @if ($receiptCreatorMode !== 'single') hidden @endif>
+                    <label class="field field--collapsible @if ($receiptCreatorMode !== 'single') is-collapsed @endif" data-condominium-receipt-single>
                         <span>Periodo</span>
                         <input type="month" name="period" value="{{ $receiptDefaultPeriod }}" @disabled($receiptCreatorMode !== 'single') required>
                     </label>
-                    <label class="field" data-condominium-receipt-range @if ($receiptCreatorMode !== 'range') hidden @endif>
+                    <label class="field field--collapsible @if ($receiptCreatorMode !== 'range') is-collapsed @endif" data-condominium-receipt-range>
                         <span>Periodo inicial</span>
                         <input type="month" name="start_period" value="{{ $receiptRangeStart }}" @disabled($receiptCreatorMode !== 'range') required>
                     </label>
-                    <label class="field" data-condominium-receipt-range @if ($receiptCreatorMode !== 'range') hidden @endif>
+                    <label class="field field--collapsible @if ($receiptCreatorMode !== 'range') is-collapsed @endif" data-condominium-receipt-range>
                         <span>Periodo final</span>
                         <input type="month" name="end_period" value="{{ $receiptRangeEnd }}" @disabled($receiptCreatorMode !== 'range') required>
                     </label>
@@ -245,15 +245,15 @@
                             <option value="range" @selected($receiptDeleteMode === 'range')>Varios meses</option>
                         </select>
                     </label>
-                    <label class="field" data-condominium-receipt-delete-single @if ($receiptDeleteMode !== 'single') hidden @endif>
+                    <label class="field field--collapsible @if ($receiptDeleteMode !== 'single') is-collapsed @endif" data-condominium-receipt-delete-single>
                         <span>Mes a borrar</span>
                         <input type="month" name="period" value="{{ $receiptDeletePeriod }}" @disabled($receiptDeleteMode !== 'single') required>
                     </label>
-                    <label class="field" data-condominium-receipt-delete-range @if ($receiptDeleteMode !== 'range') hidden @endif>
+                    <label class="field field--collapsible @if ($receiptDeleteMode !== 'range') is-collapsed @endif" data-condominium-receipt-delete-range>
                         <span>Mes inicial</span>
                         <input type="month" name="start_period" value="{{ $receiptDeleteRangeStart }}" @disabled($receiptDeleteMode !== 'range') required>
                     </label>
-                    <label class="field" data-condominium-receipt-delete-range @if ($receiptDeleteMode !== 'range') hidden @endif>
+                    <label class="field field--collapsible @if ($receiptDeleteMode !== 'range') is-collapsed @endif" data-condominium-receipt-delete-range>
                         <span>Mes final</span>
                         <input type="month" name="end_period" value="{{ $receiptDeleteRangeEnd }}" @disabled($receiptDeleteMode !== 'range') required>
                     </label>
