@@ -129,9 +129,6 @@
                 closeButton?.addEventListener('click', () => {
                     form.hidden = true;
                 });
-
-                modeSelect?.addEventListener('change', syncMode);
-                syncMode();
             });
 
             document.querySelectorAll('[data-condominium-receipt-delete-form]').forEach((form) => {
