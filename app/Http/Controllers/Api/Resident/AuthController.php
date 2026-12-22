@@ -14,12 +14,12 @@ class AuthController extends Controller
     public function condominiums(): JsonResponse
     {
         $condominios = CondominiumProfile::query()
-            ->orderByRaw("case when trim(coalesce(commercial_name, '')) = '' then 1 else 0 end")
+            ->whereRaw("trim(coalesce(commercial_name, '')) <> ''")
             ->orderBy('commercial_name')
             ->get(['id', 'commercial_name'])
             ->map(fn (CondominiumProfile $profile): array => [
                 'id' => $profile->id,
-                'name' => $profile->commercial_name ?: 'Condominio #'.$profile->id,
+                'name' => $profile->commercial_name,
             ])
             ->values();
 
