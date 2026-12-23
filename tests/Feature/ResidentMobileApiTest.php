@@ -215,6 +215,31 @@ class ResidentMobileApiTest extends TestCase
         ]);
     }
 
+    public function test_rejected_payment_proof_shows_the_reason_in_the_resident_history(): void
+    {
+        PaymentProof::create([
+            'condominium_profile_id' => $this->profile->id,
+            'unit_id' => $this->unit->id,
+            'concepto' => 'Oct-26',
+            'file_path' => 'payment-proofs/'.$this->unit->id.'/comprobante.jpg',
+            'file_type' => 'photo',
+            'status' => PaymentProof::STATUS_RECHAZADO,
+            'admin_notes' => 'La foto no coincide con el monto reportado.',
+            'submitted_at' => now(),
+            'applied_at' => now(),
+        ]);
+
+        $token = $this->unit->createToken('resident-app')->plainTextToken;
+
+        $response = $this->withHeader('Authorization', 'Bearer '.$token)
+            ->getJson('/api/v1/resident/comprobantes');
+
+        $response->assertOk()
+            ->assertJsonPath('comprobantes.0.status', 'rechazado')
+            ->assertJsonPath('comprobantes.0.admin_notes', 'La foto no coincide con el monto reportado.')
+            ->assertJsonPath('comprobantes.0.mensaje', 'El administrador rechazó este comprobante.');
+    }
+
     public function test_resident_cannot_access_account_without_token(): void
     {
         $this->getJson('/api/v1/resident/cuenta')->assertStatus(401);

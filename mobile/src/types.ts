@@ -41,9 +41,11 @@ export type Cuenta = {
 
 export type Comprobante = {
   id: number;
-  status: 'pendiente' | 'aplicado';
+  status: 'pendiente' | 'aplicado' | 'rechazado';
+  concepto: string | null;
   file_type: 'photo' | 'pdf';
   folio: string | null;
+  admin_notes: string | null;
   submitted_at: string | null;
   applied_at: string | null;
   mensaje: string;

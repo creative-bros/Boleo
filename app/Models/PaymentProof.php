@@ -14,6 +14,8 @@ class PaymentProof extends Model
 
     public const STATUS_APLICADO = 'aplicado';
 
+    public const STATUS_RECHAZADO = 'rechazado';
+
     protected $fillable = [
         'condominium_profile_id',
         'unit_id',
@@ -55,5 +57,10 @@ class PaymentProof extends Model
     public function isPending(): bool
     {
         return $this->status === self::STATUS_PENDIENTE;
+    }
+
+    public function isRejected(): bool
+    {
+        return $this->status === self::STATUS_RECHAZADO;
     }
 }

@@ -16,7 +16,9 @@ trait PaymentProofs
     {
         $statusFilter = (string) request('status', 'pendiente');
 
-        if (! in_array($statusFilter, ['all', PaymentProof::STATUS_PENDIENTE, PaymentProof::STATUS_APLICADO], true)) {
+        $validStatuses = ['all', PaymentProof::STATUS_PENDIENTE, PaymentProof::STATUS_APLICADO, PaymentProof::STATUS_RECHAZADO];
+
+        if (! in_array($statusFilter, $validStatuses, true)) {
             $statusFilter = 'pendiente';
         }
 
@@ -39,6 +41,12 @@ trait PaymentProofs
                 'value' => (string) PaymentProof::query()->where('status', PaymentProof::STATUS_APLICADO)->count(),
                 'meta' => 'Ya conciliados en Finanzas',
                 'tone' => 'success',
+            ],
+            [
+                'label' => 'Rechazados',
+                'value' => (string) PaymentProof::query()->where('status', PaymentProof::STATUS_RECHAZADO)->count(),
+                'meta' => 'No se aplicaron',
+                'tone' => 'danger',
             ],
             [
                 'label' => 'Total recibidos',
@@ -83,6 +91,26 @@ trait PaymentProofs
                 'q' => $paymentProof->unit?->unit_number,
             ])
             ->with('status', 'Comprobante marcado como aplicado. Folio '.$paymentProof->folio.'. Completa el abono en Finanzas.');
+    }
+
+    public function rejectPaymentProof(Request $request, PaymentProof $paymentProof): RedirectResponse
+    {
+        $this->ensureAdmin();
+
+        $data = $request->validate([
+            'admin_notes' => ['required', 'string', 'max:2000'],
+        ]);
+
+        $paymentProof->update([
+            'status' => PaymentProof::STATUS_RECHAZADO,
+            'admin_notes' => trim($data['admin_notes']),
+            'applied_at' => now(),
+            'applied_by' => Auth::id(),
+        ]);
+
+        return redirect()
+            ->route('accept-payments')
+            ->with('status', 'Comprobante rechazado. El residente verá el motivo en la app.');
     }
 
     public function paymentProofFile(PaymentProof $paymentProof): Response

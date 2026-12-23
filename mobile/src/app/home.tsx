@@ -123,6 +123,10 @@ export default function HomeScreen() {
               <Text style={styles.uploadButtonText}>Subir comprobante de pago</Text>
             </Pressable>
 
+            <Pressable style={styles.secondaryButton} onPress={() => router.push('/comprobantes')}>
+              <Text style={styles.secondaryButtonText}>Ver mis comprobantes</Text>
+            </Pressable>
+
             <Pressable style={styles.menuBar} onPress={() => setMenuOpen(true)}>
               <Text style={styles.menuIcon}>☰</Text>
               <Text style={styles.menuLabel}>{activeTabLabel}</Text>
@@ -197,6 +201,16 @@ const styles = StyleSheet.create({
   summaryNote: { fontSize: 12, fontFamily: fonts.regular, color: colors.muted, marginTop: 10 },
   uploadButton: { backgroundColor: colors.primary, borderRadius: 12, paddingVertical: 14, alignItems: 'center', marginTop: 20 },
   uploadButtonText: { color: colors.white, fontFamily: fonts.bold, fontSize: 15 },
+  secondaryButton: {
+    backgroundColor: colors.panel,
+    borderRadius: 12,
+    paddingVertical: 14,
+    alignItems: 'center',
+    marginTop: 10,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  secondaryButtonText: { color: colors.primary, fontFamily: fonts.semiBold, fontSize: 14 },
   menuBar: {
     flexDirection: 'row',
     alignItems: 'center',

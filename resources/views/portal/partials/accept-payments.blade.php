@@ -4,11 +4,13 @@
     $statusLabels = [
         PaymentProof::STATUS_PENDIENTE => 'Pendiente',
         PaymentProof::STATUS_APLICADO => 'Aplicado',
+        PaymentProof::STATUS_RECHAZADO => 'Rechazado',
     ];
 
     $statusBadges = [
         PaymentProof::STATUS_PENDIENTE => 'badge--warning',
         PaymentProof::STATUS_APLICADO => 'badge--success',
+        PaymentProof::STATUS_RECHAZADO => 'badge--danger',
     ];
 @endphp
 
@@ -47,6 +49,7 @@
                 <select name="status" class="select-field">
                     <option value="pendiente" @selected($statusFilter === 'pendiente')>Pendientes</option>
                     <option value="aplicado" @selected($statusFilter === 'aplicado')>Aplicados</option>
+                    <option value="rechazado" @selected($statusFilter === 'rechazado')>Rechazados</option>
                     <option value="all" @selected($statusFilter === 'all')>Todos</option>
                 </select>
             </label>
@@ -127,6 +130,22 @@
                                     el {{ optional($proof->applied_at)->format('d/m/Y H:i') }}
                                 </small>
                             </div>
+                            @if ($proof->admin_notes)
+                                <div>
+                                    <span>Motivo de aceptación</span>
+                                    <strong>{{ $proof->admin_notes }}</strong>
+                                </div>
+                            @endif
+                        @endif
+                        @if ($proof->status === PaymentProof::STATUS_RECHAZADO)
+                            <div>
+                                <span>Motivo de rechazo</span>
+                                <strong>{{ $proof->admin_notes }}</strong>
+                                <small>
+                                    Por {{ $proof->appliedBy?->name ?? 'usuario no disponible' }}
+                                    el {{ optional($proof->applied_at)->format('d/m/Y H:i') }}
+                                </small>
+                            </div>
                         @endif
                     </div>
 
@@ -161,6 +180,18 @@
                             </label>
                             <button class="button button--success" type="submit">
                                 Aplicar pago
+                            </button>
+                        </form>
+
+                        <form class="quote-decision-form" method="POST" action="{{ route('accept-payments.reject', $proof) }}" onsubmit="return confirm('¿Rechazar este comprobante? El residente verá el motivo en la app.');">
+                            @csrf
+                            @method('PATCH')
+                            <label class="field">
+                                <span>Motivo del rechazo</span>
+                                <textarea name="admin_notes" rows="2" maxlength="2000" placeholder="Por qué se rechaza este comprobante" required></textarea>
+                            </label>
+                            <button class="button button--danger" type="submit">
+                                Rechazar comprobante
                             </button>
                         </form>
                     @endif

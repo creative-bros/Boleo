@@ -90,4 +90,36 @@ class AcceptPaymentsTest extends TestCase
             ->get(route('accept-payments.file', $this->proof))
             ->assertOk();
     }
+
+    public function test_admin_can_reject_a_payment_proof_with_a_reason(): void
+    {
+        $this->actingAs(User::factory()->create(['role' => 'admin']))
+            ->patch(route('accept-payments.reject', $this->proof), ['admin_notes' => 'La foto no coincide con el monto reportado.'])
+            ->assertRedirect(route('accept-payments'));
+
+        $this->proof->refresh();
+        $this->assertSame(PaymentProof::STATUS_RECHAZADO, $this->proof->status);
+        $this->assertSame('La foto no coincide con el monto reportado.', $this->proof->admin_notes);
+        $this->assertNotNull($this->proof->applied_at);
+    }
+
+    public function test_rejecting_a_payment_proof_requires_a_reason(): void
+    {
+        $this->actingAs(User::factory()->create(['role' => 'admin']))
+            ->patch(route('accept-payments.reject', $this->proof), [])
+            ->assertSessionHasErrors('admin_notes');
+
+        $this->proof->refresh();
+        $this->assertSame(PaymentProof::STATUS_PENDIENTE, $this->proof->status);
+    }
+
+    public function test_non_admin_cannot_reject_a_payment_proof(): void
+    {
+        $this->actingAs(User::factory()->create(['role' => 'user']))
+            ->patch(route('accept-payments.reject', $this->proof), ['admin_notes' => 'motivo'])
+            ->assertForbidden();
+
+        $this->proof->refresh();
+        $this->assertSame(PaymentProof::STATUS_PENDIENTE, $this->proof->status);
+    }
 }

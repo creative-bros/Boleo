@@ -14,6 +14,8 @@ class PaymentProofController extends Controller
 
     private const MENSAJE_APLICADO = 'Pago aplicado por el administrador.';
 
+    private const MENSAJE_RECHAZADO = 'El administrador rechazó este comprobante.';
+
     public function index(Request $request): JsonResponse
     {
         /** @var Unit $unit */
@@ -62,15 +64,22 @@ class PaymentProofController extends Controller
 
     private function payload(PaymentProof $proof): array
     {
+        $mensaje = match (true) {
+            $proof->isRejected() => self::MENSAJE_RECHAZADO,
+            $proof->isPending() => self::MENSAJE_PENDIENTE,
+            default => self::MENSAJE_APLICADO,
+        };
+
         return [
             'id' => $proof->id,
             'status' => $proof->status,
             'concepto' => $proof->concepto,
             'file_type' => $proof->file_type,
             'folio' => $proof->folio,
+            'admin_notes' => $proof->admin_notes,
             'submitted_at' => $proof->submitted_at?->toIso8601String(),
             'applied_at' => $proof->applied_at?->toIso8601String(),
-            'mensaje' => $proof->isPending() ? self::MENSAJE_PENDIENTE : self::MENSAJE_APLICADO,
+            'mensaje' => $mensaje,
         ];
     }
 }
