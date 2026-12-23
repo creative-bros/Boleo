@@ -61,6 +61,10 @@
                         return;
                     }
 
+                    if (!form.reportValidity()) {
+                        return;
+                    }
+
                     syncBulkFormSelection(button, form);
 
                     Swal.fire({

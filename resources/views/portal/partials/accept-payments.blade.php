@@ -186,16 +186,21 @@
                             </button>
                         </form>
 
-                        <form class="quote-decision-form" method="POST" action="{{ route('accept-payments.reject', $proof) }}" onsubmit="return confirm('¿Rechazar este comprobante? El residente verá el motivo en la app.');">
+                        <form id="payment-proof-reject-{{ $proof->id }}" class="quote-decision-form" method="POST" action="{{ route('accept-payments.reject', $proof) }}">
                             @csrf
                             @method('PATCH')
                             <label class="field">
                                 <span>Motivo del rechazo</span>
                                 <textarea name="admin_notes" rows="2" maxlength="2000" placeholder="Por qué se rechaza este comprobante" required></textarea>
                             </label>
-                            <button class="button button--danger" type="submit">
-                                Rechazar comprobante
-                            </button>
+                            <button
+                                class="button button--danger"
+                                type="button"
+                                data-confirm-submit="payment-proof-reject-{{ $proof->id }}"
+                                data-confirm-title="¿Rechazar este comprobante?"
+                                data-confirm-text="El residente verá el motivo en la app."
+                                data-confirm-button-text="Sí, rechazar"
+                            >Rechazar comprobante</button>
                         </form>
                     @endif
 
