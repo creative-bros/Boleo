@@ -1,10 +1,11 @@
 import * as DocumentPicker from 'expo-document-picker';
 import { useRouter } from 'expo-router';
+import { File, UploadType } from 'expo-file-system';
 import * as ImagePicker from 'expo-image-picker';
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { apiRequest } from '../api/client';
+import { API_BASE_URL, ApiError, getToken } from '../api/client';
 import { colors, fonts } from '../theme';
 import type { Comprobante } from '../types';
 
@@ -69,19 +70,27 @@ export default function UploadScreen() {
     setSubmitting(true);
     setError(null);
 
-    const formData = new FormData();
-    formData.append('file', {
-      uri: file.uri,
-      name: file.name,
-      type: file.mimeType,
-    } as unknown as Blob);
-
     try {
-      const data = await apiRequest<{ comprobante: Comprobante }>('/comprobantes', {
-        method: 'POST',
-        isFormData: true,
-        body: formData,
+      const token = await getToken();
+      const nativeFile = new File(file.uri);
+      const result = await nativeFile.upload(`${API_BASE_URL}/comprobantes`, {
+        uploadType: UploadType.MULTIPART,
+        fieldName: 'file',
+        mimeType: file.mimeType,
+        headers: {
+          Accept: 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
       });
+
+      const data = result.body ? JSON.parse(result.body) : {};
+
+      if (result.status < 200 || result.status >= 300) {
+        const message =
+          data.message || (data.errors ? Object.values(data.errors).flat().join('\n') : 'No se pudo subir el comprobante.');
+        throw new ApiError(message, result.status, data.errors);
+      }
+
       setResult(data.comprobante);
     } catch (err: any) {
       setError(err.message ?? 'No se pudo subir el comprobante.');
