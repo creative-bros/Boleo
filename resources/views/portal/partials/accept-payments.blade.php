@@ -101,6 +101,12 @@
                     </div>
 
                     <div class="quote-request-meta">
+                        @if ($proof->concepto)
+                            <div>
+                                <span>Concepto</span>
+                                <strong>{{ $proof->concepto }}</strong>
+                            </div>
+                        @endif
                         <div>
                             <span>Tipo de archivo</span>
                             <strong>{{ strtoupper($proof->file_type) }}</strong>
@@ -121,6 +127,23 @@
                                     el {{ optional($proof->applied_at)->format('d/m/Y H:i') }}
                                 </small>
                             </div>
+                        @endif
+                    </div>
+
+                    <div class="quote-request-preview">
+                        @if ($proof->file_type === 'photo')
+                            <a href="{{ route('accept-payments.file', $proof) }}" target="_blank" rel="noopener">
+                                <img
+                                    src="{{ route('accept-payments.file', $proof) }}"
+                                    alt="Comprobante de {{ $proof->unit?->owner_name ?: 'residente' }}"
+                                    style="max-width: 260px; max-height: 260px; border-radius: 8px; border: 1px solid #e2e8f0; object-fit: cover;"
+                                >
+                            </a>
+                        @else
+                            <iframe
+                                src="{{ route('accept-payments.file', $proof) }}"
+                                style="width: 100%; max-width: 420px; height: 320px; border: 1px solid #e2e8f0; border-radius: 8px;"
+                            ></iframe>
                         @endif
                     </div>
 

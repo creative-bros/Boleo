@@ -198,6 +198,23 @@ class ResidentMobileApiTest extends TestCase
         Storage::disk('documents')->assertExists($proof->file_path);
     }
 
+    public function test_resident_can_upload_a_payment_proof_with_concepto(): void
+    {
+        Storage::fake('documents');
+        $token = $this->unit->createToken('resident-app')->plainTextToken;
+        $file = UploadedFile::fake()->image('comprobante.jpg');
+
+        $response = $this->withHeader('Authorization', 'Bearer '.$token)
+            ->postJson('/api/v1/resident/comprobantes', ['file' => $file, 'concepto' => 'Nov-26']);
+
+        $response->assertCreated()->assertJsonPath('comprobante.concepto', 'Nov-26');
+
+        $this->assertDatabaseHas('payment_proofs', [
+            'unit_id' => $this->unit->id,
+            'concepto' => 'Nov-26',
+        ]);
+    }
+
     public function test_resident_cannot_access_account_without_token(): void
     {
         $this->getJson('/api/v1/resident/cuenta')->assertStatus(401);

@@ -17,6 +17,7 @@ class PaymentProof extends Model
     protected $fillable = [
         'condominium_profile_id',
         'unit_id',
+        'concepto',
         'file_path',
         'file_type',
         'status',

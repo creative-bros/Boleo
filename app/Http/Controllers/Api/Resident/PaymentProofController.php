@@ -32,6 +32,7 @@ class PaymentProofController extends Controller
     {
         $data = $request->validate([
             'file' => ['required', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:15360'],
+            'concepto' => ['nullable', 'string', 'max:255'],
             'notes' => ['nullable', 'string', 'max:2000'],
         ]);
 
@@ -46,6 +47,7 @@ class PaymentProofController extends Controller
         $proof = PaymentProof::query()->create([
             'condominium_profile_id' => $unit->condominium_profile_id,
             'unit_id' => $unit->id,
+            'concepto' => $data['concepto'] ?? null,
             'file_path' => $path,
             'file_type' => $type,
             'status' => PaymentProof::STATUS_PENDIENTE,
@@ -63,6 +65,7 @@ class PaymentProofController extends Controller
         return [
             'id' => $proof->id,
             'status' => $proof->status,
+            'concepto' => $proof->concepto,
             'file_type' => $proof->file_type,
             'folio' => $proof->folio,
             'submitted_at' => $proof->submitted_at?->toIso8601String(),

@@ -2,12 +2,12 @@ import * as DocumentPicker from 'expo-document-picker';
 import { useRouter } from 'expo-router';
 import { File, UploadType } from 'expo-file-system';
 import * as ImagePicker from 'expo-image-picker';
-import { useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { API_BASE_URL, ApiError, getToken } from '../api/client';
+import { API_BASE_URL, apiRequest, ApiError, getToken } from '../api/client';
 import { colors, fonts } from '../theme';
-import type { Comprobante } from '../types';
+import type { Comprobante, Cuenta, HistorialRow } from '../types';
 
 type PickedFile = {
   uri: string;
@@ -15,12 +15,36 @@ type PickedFile = {
   mimeType: string;
 };
 
+const OTRO_CONCEPTO = 'Otro pago';
+
+function money(value: number): string {
+  return `$${value.toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
 export default function UploadScreen() {
   const router = useRouter();
+  const [cuenta, setCuenta] = useState<Cuenta | null>(null);
+  const [loadingCuenta, setLoadingCuenta] = useState(true);
+  const [concepto, setConcepto] = useState<string | null>(null);
   const [file, setFile] = useState<PickedFile | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState<Comprobante | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    void (async () => {
+      try {
+        const data = await apiRequest<Cuenta>('/cuenta');
+        setCuenta(data);
+      } catch {
+        // Si no se puede cargar la cuenta, igual se puede subir el comprobante sin concepto.
+      } finally {
+        setLoadingCuenta(false);
+      }
+    })();
+  }, []);
+
+  const pendientes: HistorialRow[] = cuenta?.vencidas ?? [];
 
   const takePhoto = async () => {
     const permission = await ImagePicker.requestCameraPermissionsAsync();
@@ -62,6 +86,11 @@ export default function UploadScreen() {
   };
 
   const submit = async () => {
+    if (!concepto) {
+      setError('Primero elige de qué mes o pago extraordinario es el comprobante.');
+      return;
+    }
+
     if (!file) {
       setError('Primero toma una foto o adjunta un PDF del pago.');
       return;
@@ -77,6 +106,9 @@ export default function UploadScreen() {
         uploadType: UploadType.MULTIPART,
         fieldName: 'file',
         mimeType: file.mimeType,
+        parameters: {
+          concepto: concepto === OTRO_CONCEPTO ? '' : concepto,
+        },
         headers: {
           Accept: 'application/json',
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -115,38 +147,78 @@ export default function UploadScreen() {
 
   return (
     <SafeAreaView style={styles.safe}>
-      <View style={styles.container}>
-        <Pressable onPress={() => router.back()}>
+      <ScrollView contentContainerStyle={styles.container}>
+        <Pressable onPress={() => (concepto && !loadingCuenta ? setConcepto(null) : router.back())}>
           <Text style={styles.back}>‹ Volver</Text>
         </Pressable>
 
-        <Text style={styles.title}>Subir comprobante de pago</Text>
-        <Text style={styles.subtitle}>Toma una foto de tu ficha o transferencia, o adjunta el PDF.</Text>
+        {!concepto ? (
+          <>
+            <Text style={styles.title}>¿Qué vas a pagar?</Text>
+            <Text style={styles.subtitle}>Elige el mes o el cargo extraordinario del comprobante que vas a subir.</Text>
 
-        <Pressable style={styles.optionButton} onPress={takePhoto}>
-          <Text style={styles.optionButtonText}>Tomar foto</Text>
-        </Pressable>
-        <Pressable style={styles.optionButton} onPress={pickFromLibrary}>
-          <Text style={styles.optionButtonText}>Elegir foto de la galería</Text>
-        </Pressable>
-        <Pressable style={styles.optionButton} onPress={pickPdf}>
-          <Text style={styles.optionButtonText}>Adjuntar archivo PDF</Text>
-        </Pressable>
+            {loadingCuenta ? (
+              <ActivityIndicator color={colors.primary} style={{ marginTop: 20 }} />
+            ) : (
+              <>
+                {pendientes.map((row, index) => (
+                  <Pressable
+                    key={`${row.concepto}-${index}`}
+                    style={styles.conceptCard}
+                    onPress={() => setConcepto(row.concepto)}
+                  >
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.conceptLabel}>{row.concepto}</Text>
+                      <Text style={styles.conceptMeta}>{row.tipo === 'extraordinaria' ? 'Cuota extraordinaria' : 'Cuota ordinaria'}</Text>
+                    </View>
+                    <Text style={styles.conceptAmount}>{money(row.adeudo)}</Text>
+                  </Pressable>
+                ))}
+                {pendientes.length === 0 ? (
+                  <Text style={styles.emptyText}>No tienes cuotas vencidas registradas.</Text>
+                ) : null}
 
-        {file ? <Text style={styles.selectedFile}>Seleccionado: {file.name}</Text> : null}
-        {error ? <Text style={styles.error}>{error}</Text> : null}
+                <Pressable style={styles.conceptCardOther} onPress={() => setConcepto(OTRO_CONCEPTO)}>
+                  <Text style={styles.conceptLabel}>Otro pago</Text>
+                  <Text style={styles.conceptMeta}>Si tu pago no aparece en la lista.</Text>
+                </Pressable>
+              </>
+            )}
 
-        <Pressable style={styles.primaryButton} onPress={submit} disabled={submitting}>
-          {submitting ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryButtonText}>Enviar comprobante</Text>}
-        </Pressable>
-      </View>
+            {error ? <Text style={styles.error}>{error}</Text> : null}
+          </>
+        ) : (
+          <>
+            <Text style={styles.title}>Subir comprobante de pago</Text>
+            <Text style={styles.subtitle}>Pagando: {concepto}</Text>
+            <Text style={styles.subtitle}>Toma una foto de tu ficha o transferencia, o adjunta el PDF.</Text>
+
+            <Pressable style={styles.optionButton} onPress={takePhoto}>
+              <Text style={styles.optionButtonText}>Tomar foto</Text>
+            </Pressable>
+            <Pressable style={styles.optionButton} onPress={pickFromLibrary}>
+              <Text style={styles.optionButtonText}>Elegir foto de la galería</Text>
+            </Pressable>
+            <Pressable style={styles.optionButton} onPress={pickPdf}>
+              <Text style={styles.optionButtonText}>Adjuntar archivo PDF</Text>
+            </Pressable>
+
+            {file ? <Text style={styles.selectedFile}>Seleccionado: {file.name}</Text> : null}
+            {error ? <Text style={styles.error}>{error}</Text> : null}
+
+            <Pressable style={styles.primaryButton} onPress={submit} disabled={submitting}>
+              {submitting ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryButtonText}>Enviar comprobante</Text>}
+            </Pressable>
+          </>
+        )}
+      </ScrollView>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.bg },
-  container: { flex: 1, padding: 20, justifyContent: 'center' },
+  container: { flexGrow: 1, padding: 20, justifyContent: 'center' },
   back: { color: colors.primary, fontFamily: fonts.semiBold, marginBottom: 20 },
   title: { fontSize: 22, fontFamily: fonts.bold, color: colors.text, marginBottom: 6 },
   subtitle: { fontSize: 14, fontFamily: fonts.regular, color: colors.muted, marginBottom: 24 },
@@ -167,4 +239,25 @@ const styles = StyleSheet.create({
   confirmationBox: { flex: 1, justifyContent: 'center', padding: 28 },
   confirmationTitle: { fontSize: 22, fontFamily: fonts.bold, color: colors.primary, marginBottom: 12, textAlign: 'center' },
   confirmationMessage: { fontSize: 16, fontFamily: fonts.regular, color: colors.text, textAlign: 'center', lineHeight: 22 },
+  conceptCard: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    backgroundColor: colors.dangerSoft,
+    borderRadius: 12,
+    padding: 16,
+    marginBottom: 10,
+  },
+  conceptCardOther: {
+    backgroundColor: colors.panel,
+    borderRadius: 12,
+    padding: 16,
+    marginTop: 8,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  conceptLabel: { fontSize: 15, fontFamily: fonts.semiBold, color: colors.text },
+  conceptMeta: { fontSize: 12, fontFamily: fonts.regular, color: colors.muted, marginTop: 2 },
+  conceptAmount: { fontSize: 15, fontFamily: fonts.bold, color: colors.danger },
+  emptyText: { color: colors.muted, fontFamily: fonts.regular, fontSize: 13, marginTop: 8 },
 });
