@@ -200,13 +200,18 @@
                     @endif
 
                     @if ($canManage && $proof->status === PaymentProof::STATUS_APLICADO)
-                        <form class="quote-decision-form" method="POST" action="{{ route('accept-payments.unapply', $proof) }}" onsubmit="return confirm('¿Desaplicar este comprobante? Pasará a pendiente y tendrás que revertir el abono correspondiente en Finanzas.');">
+                        <form id="payment-proof-unapply-{{ $proof->id }}" class="inline-form" method="POST" action="{{ route('accept-payments.unapply', $proof) }}">
                             @csrf
                             @method('PATCH')
-                            <button class="button button--danger" type="submit">
-                                Desaplicar pago
-                            </button>
                         </form>
+                        <button
+                            class="button button--danger"
+                            type="button"
+                            data-confirm-submit="payment-proof-unapply-{{ $proof->id }}"
+                            data-confirm-title="¿Desaplicar este comprobante?"
+                            data-confirm-text="Pasará a pendiente y tendrás que revertir el abono correspondiente en Finanzas."
+                            data-confirm-button-text="Sí, desaplicar"
+                        >Desaplicar pago</button>
                     @endif
                 </article>
             @endforeach
