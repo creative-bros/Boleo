@@ -152,6 +152,28 @@ class ResidentMobileApiTest extends TestCase
         ]);
     }
 
+    public function test_ordinary_receipts_appear_in_ordinarias_and_historial(): void
+    {
+        \App\Models\ResidentReceipt::create([
+            'condominium_profile_id' => $this->profile->id,
+            'unit_id' => $this->unit->id,
+            'period_year' => 2026,
+            'period_month' => 11,
+            'amount_due' => 100,
+            'amount_paid' => 0,
+        ]);
+
+        $token = $this->unit->createToken('resident-app')->plainTextToken;
+
+        $response = $this->withHeader('Authorization', 'Bearer '.$token)
+            ->getJson('/api/v1/resident/cuenta');
+
+        $response->assertOk();
+        $response->assertJsonCount(1, 'ordinarias');
+        $response->assertJsonPath('ordinarias.0.adeudo', 100);
+        $response->assertJsonPath('ordinarias.0.tipo', 'ordinaria');
+    }
+
     public function test_resident_can_upload_a_payment_proof_photo(): void
     {
         Storage::fake('documents');

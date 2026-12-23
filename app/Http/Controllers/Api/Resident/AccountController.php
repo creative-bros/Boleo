@@ -4,10 +4,12 @@ namespace App\Http\Controllers\Api\Resident;
 
 use App\Http\Controllers\Controller;
 use App\Models\ImportedResidentAccount;
+use App\Models\ResidentReceipt;
 use App\Models\Unit;
 use App\Support\ResidentAccountStatement;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 
 class AccountController extends Controller
 {
@@ -27,7 +29,7 @@ class AccountController extends Controller
         $rows = ResidentAccountStatement::rows($importedAccount, $monthlyFee);
         $summary = ResidentAccountStatement::summary($rows);
 
-        $historial = collect($rows)->map(fn (array $row): array => [
+        $importedRows = collect($rows)->map(fn (array $row): array => [
             'concepto' => $row['name'],
             'tipo' => $row['receipt_type'] ?? 'ordinaria',
             'estatus' => $row['status'],
@@ -35,14 +37,33 @@ class AccountController extends Controller
             'pagado' => (float) ($row['paid_raw'] ?? 0),
             'adeudo' => (float) ($row['debt_raw'] ?? 0),
             'vencido' => ($row['status_key'] ?? null) === 'pendiente',
-        ])->values();
+        ]);
+
+        $receiptRows = ResidentReceipt::query()
+            ->where('unit_id', $unit->id)
+            ->orderBy('period_year')
+            ->orderBy('period_month')
+            ->get()
+            ->map(fn (ResidentReceipt $receipt): array => [
+                'concepto' => Carbon::create($receipt->period_year, $receipt->period_month, 1)
+                    ->locale('es_MX')
+                    ->translatedFormat('M-y'),
+                'tipo' => 'ordinaria',
+                'estatus' => mb_strtoupper($receipt->status, 'UTF-8'),
+                'exigible' => (float) $receipt->amount_due,
+                'pagado' => (float) $receipt->amount_paid,
+                'adeudo' => max((float) $receipt->amount_due - (float) $receipt->amount_paid, 0),
+                'vencido' => $receipt->status !== 'pagado',
+            ]);
+
+        $historial = $receiptRows->concat($importedRows)->values();
 
         $vencidas = $historial->where('vencido', true)->values();
         $ordinarias = $historial->where('tipo', 'ordinaria')->values();
         $extraordinarias = $historial->where('tipo', 'extraordinaria')->values();
         $montoTotal = $historial->sum('exigible');
         $pagadoTotal = $historial->sum('pagado');
-        $adeudoTotal = (float) ($summary['pending_amount'] ?? 0);
+        $adeudoTotal = (float) ($summary['pending_amount'] ?? 0) + (float) $receiptRows->sum('adeudo');
 
         return response()->json([
             'unit' => [
