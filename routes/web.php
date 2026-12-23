@@ -49,6 +49,7 @@ Route::middleware(['auth', 'auth.session', 'portal.access'])->group(function ():
     Route::get('/aceptar-pagos', [PortalController::class, 'acceptPayments'])->name('accept-payments');
     Route::patch('/aceptar-pagos/{paymentProof}/aplicar', [PortalController::class, 'applyPaymentProof'])->name('accept-payments.apply');
     Route::patch('/aceptar-pagos/{paymentProof}/rechazar', [PortalController::class, 'rejectPaymentProof'])->name('accept-payments.reject');
+    Route::patch('/aceptar-pagos/{paymentProof}/desaplicar', [PortalController::class, 'unapplyPaymentProof'])->name('accept-payments.unapply');
     Route::get('/aceptar-pagos/{paymentProof}/comprobante', [PortalController::class, 'paymentProofFile'])->name('accept-payments.file');
     Route::get('/cotizaciones', [PortalController::class, 'quoteRequests'])->name('quote-requests');
     Route::get('/cotizaciones/pendientes-conteo', [PortalController::class, 'pendingQuoteRequestsCount'])->name('quote-requests.pending-count');

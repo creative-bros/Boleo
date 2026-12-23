@@ -26,6 +26,7 @@ export default function UploadScreen() {
   const [cuenta, setCuenta] = useState<Cuenta | null>(null);
   const [loadingCuenta, setLoadingCuenta] = useState(true);
   const [concepto, setConcepto] = useState<string | null>(null);
+  const [tipo, setTipo] = useState<'ordinaria' | 'extraordinaria' | null>(null);
   const [file, setFile] = useState<PickedFile | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState<Comprobante | null>(null);
@@ -108,6 +109,7 @@ export default function UploadScreen() {
         mimeType: file.mimeType,
         parameters: {
           concepto: concepto === OTRO_CONCEPTO ? '' : concepto,
+          ...(tipo ? { tipo } : {}),
         },
         headers: {
           Accept: 'application/json',
@@ -148,7 +150,16 @@ export default function UploadScreen() {
   return (
     <SafeAreaView style={styles.safe}>
       <ScrollView contentContainerStyle={styles.container}>
-        <Pressable onPress={() => (concepto && !loadingCuenta ? setConcepto(null) : router.back())}>
+        <Pressable
+          onPress={() => {
+            if (concepto && !loadingCuenta) {
+              setConcepto(null);
+              setTipo(null);
+              return;
+            }
+            router.back();
+          }}
+        >
           <Text style={styles.back}>‹ Volver</Text>
         </Pressable>
 
@@ -165,7 +176,10 @@ export default function UploadScreen() {
                   <Pressable
                     key={`${row.concepto}-${index}`}
                     style={styles.conceptCard}
-                    onPress={() => setConcepto(row.concepto)}
+                    onPress={() => {
+                      setConcepto(row.concepto);
+                      setTipo(row.tipo);
+                    }}
                   >
                     <View style={{ flex: 1 }}>
                       <Text style={styles.conceptLabel}>{row.concepto}</Text>
@@ -178,7 +192,13 @@ export default function UploadScreen() {
                   <Text style={styles.emptyText}>No tienes cuotas vencidas registradas.</Text>
                 ) : null}
 
-                <Pressable style={styles.conceptCardOther} onPress={() => setConcepto(OTRO_CONCEPTO)}>
+                <Pressable
+                  style={styles.conceptCardOther}
+                  onPress={() => {
+                    setConcepto(OTRO_CONCEPTO);
+                    setTipo(null);
+                  }}
+                >
                   <Text style={styles.conceptLabel}>Otro pago</Text>
                   <Text style={styles.conceptMeta}>Si tu pago no aparece en la lista.</Text>
                 </Pressable>

@@ -122,4 +122,50 @@ class AcceptPaymentsTest extends TestCase
         $this->proof->refresh();
         $this->assertSame(PaymentProof::STATUS_PENDIENTE, $this->proof->status);
     }
+
+    public function test_admin_can_unapply_an_applied_payment_proof(): void
+    {
+        $this->proof->update([
+            'status' => PaymentProof::STATUS_APLICADO,
+            'concepto' => 'Nov-26',
+            'tipo' => 'ordinaria',
+            'folio' => 'F-0001',
+            'admin_notes' => 'pago de noviembre',
+            'applied_at' => now(),
+            'applied_by' => User::factory()->create(['role' => 'admin'])->id,
+        ]);
+
+        $this->actingAs(User::factory()->create(['role' => 'admin']))
+            ->patch(route('accept-payments.unapply', $this->proof))
+            ->assertRedirect(route('billing', [
+                'condominium' => $this->profile->commercial_name,
+                'q' => $this->unit->unit_number,
+            ]));
+
+        $this->proof->refresh();
+        $this->assertSame(PaymentProof::STATUS_PENDIENTE, $this->proof->status);
+        $this->assertNull($this->proof->folio);
+        $this->assertNull($this->proof->admin_notes);
+        $this->assertNull($this->proof->applied_at);
+        $this->assertNull($this->proof->applied_by);
+    }
+
+    public function test_cannot_unapply_a_payment_proof_that_is_not_applied(): void
+    {
+        $this->actingAs(User::factory()->create(['role' => 'admin']))
+            ->patch(route('accept-payments.unapply', $this->proof))
+            ->assertStatus(422);
+    }
+
+    public function test_non_admin_cannot_unapply_a_payment_proof(): void
+    {
+        $this->proof->update(['status' => PaymentProof::STATUS_APLICADO, 'folio' => 'F-0001', 'applied_at' => now()]);
+
+        $this->actingAs(User::factory()->create(['role' => 'user']))
+            ->patch(route('accept-payments.unapply', $this->proof))
+            ->assertForbidden();
+
+        $this->proof->refresh();
+        $this->assertSame(PaymentProof::STATUS_APLICADO, $this->proof->status);
+    }
 }

@@ -43,6 +43,7 @@ export type Comprobante = {
   id: number;
   status: 'pendiente' | 'aplicado' | 'rechazado';
   concepto: string | null;
+  tipo: 'ordinaria' | 'extraordinaria' | null;
   file_type: 'photo' | 'pdf';
   folio: string | null;
   admin_notes: string | null;

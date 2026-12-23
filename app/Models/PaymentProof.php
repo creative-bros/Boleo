@@ -20,6 +20,7 @@ class PaymentProof extends Model
         'condominium_profile_id',
         'unit_id',
         'concepto',
+        'tipo',
         'file_path',
         'file_type',
         'status',

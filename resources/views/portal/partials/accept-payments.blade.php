@@ -108,6 +108,9 @@
                             <div>
                                 <span>Concepto</span>
                                 <strong>{{ $proof->concepto }}</strong>
+                                @if ($proof->tipo)
+                                    <small>{{ $proof->tipo === 'extraordinaria' ? 'Cuota extraordinaria' : 'Cuota ordinaria' }}</small>
+                                @endif
                             </div>
                         @endif
                         <div>
@@ -192,6 +195,16 @@
                             </label>
                             <button class="button button--danger" type="submit">
                                 Rechazar comprobante
+                            </button>
+                        </form>
+                    @endif
+
+                    @if ($canManage && $proof->status === PaymentProof::STATUS_APLICADO)
+                        <form class="quote-decision-form" method="POST" action="{{ route('accept-payments.unapply', $proof) }}" onsubmit="return confirm('¿Desaplicar este comprobante? Pasará a pendiente y tendrás que revertir el abono correspondiente en Finanzas.');">
+                            @csrf
+                            @method('PATCH')
+                            <button class="button button--danger" type="submit">
+                                Desaplicar pago
                             </button>
                         </form>
                     @endif

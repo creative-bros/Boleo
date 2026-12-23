@@ -205,13 +205,16 @@ class ResidentMobileApiTest extends TestCase
         $file = UploadedFile::fake()->image('comprobante.jpg');
 
         $response = $this->withHeader('Authorization', 'Bearer '.$token)
-            ->postJson('/api/v1/resident/comprobantes', ['file' => $file, 'concepto' => 'Nov-26']);
+            ->postJson('/api/v1/resident/comprobantes', ['file' => $file, 'concepto' => 'Nov-26', 'tipo' => 'ordinaria']);
 
-        $response->assertCreated()->assertJsonPath('comprobante.concepto', 'Nov-26');
+        $response->assertCreated()
+            ->assertJsonPath('comprobante.concepto', 'Nov-26')
+            ->assertJsonPath('comprobante.tipo', 'ordinaria');
 
         $this->assertDatabaseHas('payment_proofs', [
             'unit_id' => $this->unit->id,
             'concepto' => 'Nov-26',
+            'tipo' => 'ordinaria',
         ]);
     }
 

@@ -35,6 +35,7 @@ class PaymentProofController extends Controller
         $data = $request->validate([
             'file' => ['required', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:15360'],
             'concepto' => ['nullable', 'string', 'max:255'],
+            'tipo' => ['nullable', 'in:ordinaria,extraordinaria'],
             'notes' => ['nullable', 'string', 'max:2000'],
         ]);
 
@@ -50,6 +51,7 @@ class PaymentProofController extends Controller
             'condominium_profile_id' => $unit->condominium_profile_id,
             'unit_id' => $unit->id,
             'concepto' => $data['concepto'] ?? null,
+            'tipo' => $data['tipo'] ?? null,
             'file_path' => $path,
             'file_type' => $type,
             'status' => PaymentProof::STATUS_PENDIENTE,
@@ -74,6 +76,7 @@ class PaymentProofController extends Controller
             'id' => $proof->id,
             'status' => $proof->status,
             'concepto' => $proof->concepto,
+            'tipo' => $proof->tipo,
             'file_type' => $proof->file_type,
             'folio' => $proof->folio,
             'admin_notes' => $proof->admin_notes,

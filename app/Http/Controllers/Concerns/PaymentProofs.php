@@ -90,7 +90,43 @@ trait PaymentProofs
                 'condominium' => $paymentProof->condominiumProfile?->commercial_name,
                 'q' => $paymentProof->unit?->unit_number,
             ])
-            ->with('status', 'Comprobante marcado como aplicado. Folio '.$paymentProof->folio.'. Completa el abono en Finanzas.');
+            ->with('status', 'Comprobante marcado como aplicado. Folio '.$paymentProof->folio.'. Completa el abono'.$this->tipoHint($paymentProof).' en Finanzas.');
+    }
+
+    public function unapplyPaymentProof(PaymentProof $paymentProof): RedirectResponse
+    {
+        $this->ensureAdmin();
+
+        abort_unless($paymentProof->status === PaymentProof::STATUS_APLICADO, 422, 'Solo se puede desaplicar un comprobante ya aplicado.');
+
+        $folioAnterior = $paymentProof->folio;
+
+        $paymentProof->update([
+            'status' => PaymentProof::STATUS_PENDIENTE,
+            'folio' => null,
+            'admin_notes' => null,
+            'applied_at' => null,
+            'applied_by' => null,
+        ]);
+
+        $paymentProof->loadMissing(['unit', 'condominiumProfile']);
+        request()->session()->put('settings_condominium_profile_id', $paymentProof->condominium_profile_id);
+
+        return redirect()
+            ->route('billing', [
+                'condominium' => $paymentProof->condominiumProfile?->commercial_name,
+                'q' => $paymentProof->unit?->unit_number,
+            ])
+            ->with('status', 'Comprobante desaplicado (folio anterior: '.($folioAnterior ?: 'sin folio').'). Recuerda desaplicar también el abono'.$this->tipoHint($paymentProof).' en Finanzas para que el adeudo vuelva a reflejarse.');
+    }
+
+    private function tipoHint(PaymentProof $paymentProof): string
+    {
+        return match ($paymentProof->tipo) {
+            'ordinaria' => ' de la cuota ordinaria ('.($paymentProof->concepto ?: 'sin mes especificado').') en "Recibos ordinarios"',
+            'extraordinaria' => ' de la cuota extraordinaria ('.($paymentProof->concepto ?: 'sin concepto especificado').') en "Recibos extraordinarios"',
+            default => $paymentProof->concepto ? ' de "'.$paymentProof->concepto.'"' : '',
+        };
     }
 
     public function rejectPaymentProof(Request $request, PaymentProof $paymentProof): RedirectResponse
