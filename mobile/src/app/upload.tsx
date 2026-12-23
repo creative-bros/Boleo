@@ -7,6 +7,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { API_BASE_URL, apiRequest, ApiError, getToken } from '../api/client';
 import { colors, fonts } from '../theme';
+import { ActionButton, PageHeader, EmptyState } from '../components/ui';
 import type { Comprobante, Cuenta, HistorialRow } from '../types';
 
 type PickedFile = {
@@ -137,11 +138,9 @@ export default function UploadScreen() {
     return (
       <SafeAreaView style={styles.safe}>
         <View style={styles.confirmationBox}>
-          <Text style={styles.confirmationTitle}>¡Comprobante recibido!</Text>
+          <Text style={styles.confirmationTitle}>Comprobante recibido</Text>
           <Text style={styles.confirmationMessage}>{result.mensaje}</Text>
-          <Pressable style={styles.primaryButton} onPress={() => router.replace('/home')}>
-            <Text style={styles.primaryButtonText}>Volver a mi cuenta</Text>
-          </Pressable>
+          <ActionButton title="Volver a mi cuenta" onPress={() => router.replace('/home')} />
         </View>
       </SafeAreaView>
     );
@@ -150,22 +149,13 @@ export default function UploadScreen() {
   return (
     <SafeAreaView style={styles.safe}>
       <ScrollView contentContainerStyle={styles.container}>
-        <Pressable
-          onPress={() => {
-            if (concepto && !loadingCuenta) {
-              setConcepto(null);
-              setTipo(null);
-              return;
-            }
-            router.back();
-          }}
-        >
-          <Text style={styles.back}>‹ Volver</Text>
-        </Pressable>
-
+        <PageHeader title={concepto ? 'Adjunta tu comprobante' : 'Registra tu pago'} subtitle={concepto ? 'Paso 2 de 2 · Adjuntar y enviar' : 'Paso 1 de 2 · Elige el concepto'} onBack={() => {
+          if (concepto && !loadingCuenta) { setConcepto(null); setTipo(null); return; }
+          router.back();
+        }} />
         {!concepto ? (
           <>
-            <Text style={styles.title}>¿Qué vas a pagar?</Text>
+            <Text style={styles.sectionLabel}>¿A qué corresponde tu pago?</Text>
             <Text style={styles.subtitle}>Elige el mes o el cargo extraordinario del comprobante que vas a subir.</Text>
 
             {loadingCuenta ? (
@@ -175,6 +165,7 @@ export default function UploadScreen() {
                 {pendientes.map((row, index) => (
                   <Pressable
                     key={`${row.concepto}-${index}`}
+                    accessibilityRole="button"
                     style={styles.conceptCard}
                     onPress={() => {
                       setConcepto(row.concepto);
@@ -189,7 +180,7 @@ export default function UploadScreen() {
                   </Pressable>
                 ))}
                 {pendientes.length === 0 ? (
-                  <Text style={styles.emptyText}>No tienes cuotas vencidas registradas.</Text>
+                  <EmptyState title="Sin cuotas vencidas" message="Si realizaste un pago que todavía no aparece, elige Otro pago." />
                 ) : null}
 
                 <Pressable
@@ -209,26 +200,24 @@ export default function UploadScreen() {
           </>
         ) : (
           <>
-            <Text style={styles.title}>Subir comprobante de pago</Text>
-            <Text style={styles.subtitle}>Pagando: {concepto}</Text>
+            <View style={styles.selectedConcept}><Text style={styles.conceptMeta}>CONCEPTO SELECCIONADO</Text><Text style={styles.conceptLabel}>{concepto}</Text></View>
             <Text style={styles.subtitle}>Toma una foto de tu ficha o transferencia, o adjunta el PDF.</Text>
 
-            <Pressable style={styles.optionButton} onPress={takePhoto}>
+            <Pressable accessibilityRole="button" style={styles.optionButton} onPress={takePhoto}>
               <Text style={styles.optionButtonText}>Tomar foto</Text>
             </Pressable>
-            <Pressable style={styles.optionButton} onPress={pickFromLibrary}>
+            <Pressable accessibilityRole="button" style={styles.optionButton} onPress={pickFromLibrary}>
               <Text style={styles.optionButtonText}>Elegir foto de la galería</Text>
             </Pressable>
-            <Pressable style={styles.optionButton} onPress={pickPdf}>
+            <Pressable accessibilityRole="button" style={styles.optionButton} onPress={pickPdf}>
               <Text style={styles.optionButtonText}>Adjuntar archivo PDF</Text>
             </Pressable>
 
             {file ? <Text style={styles.selectedFile}>Seleccionado: {file.name}</Text> : null}
             {error ? <Text style={styles.error}>{error}</Text> : null}
 
-            <Pressable style={styles.primaryButton} onPress={submit} disabled={submitting}>
-              {submitting ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryButtonText}>Enviar comprobante</Text>}
-            </Pressable>
+            <ActionButton title="Enviar comprobante" onPress={submit} loading={submitting} disabled={!file} />
+            <Text style={styles.privacyNote}>Tu administración revisará el comprobante y confirmará la aplicación del pago.</Text>
           </>
         )}
       </ScrollView>
@@ -237,14 +226,18 @@ export default function UploadScreen() {
 }
 
 const styles = StyleSheet.create({
+  sectionLabel: { fontFamily: fonts.semiBold, fontSize: 17, color: colors.text, marginBottom: 8 },
+  selectedConcept: { padding: 18, borderRadius: 14, backgroundColor: colors.primarySoft, gap: 7, marginBottom: 22 },
+  privacyNote: { fontFamily: fonts.regular, fontSize: 12, lineHeight: 20, color: colors.muted, textAlign: 'center', marginTop: 16 },
   safe: { flex: 1, backgroundColor: colors.bg },
-  container: { flexGrow: 1, padding: 20, justifyContent: 'center' },
+  container: { flexGrow: 1, padding: 22, paddingBottom: 40, maxWidth: 640, width: '100%', alignSelf: 'center' },
   back: { color: colors.primary, fontFamily: fonts.semiBold, marginBottom: 20 },
   title: { fontSize: 22, fontFamily: fonts.bold, color: colors.text, marginBottom: 6 },
   subtitle: { fontSize: 14, fontFamily: fonts.regular, color: colors.muted, marginBottom: 24 },
   optionButton: {
     backgroundColor: colors.panel,
-    borderRadius: 12,
+    borderRadius: 14,
+    minHeight: 58,
     paddingVertical: 16,
     alignItems: 'center',
     marginBottom: 12,
@@ -254,8 +247,6 @@ const styles = StyleSheet.create({
   optionButtonText: { color: colors.primary, fontFamily: fonts.semiBold, fontSize: 15 },
   selectedFile: { marginTop: 10, color: colors.success, fontFamily: fonts.semiBold },
   error: { color: colors.danger, fontFamily: fonts.medium, marginTop: 14 },
-  primaryButton: { backgroundColor: colors.primary, borderRadius: 12, paddingVertical: 16, alignItems: 'center', marginTop: 24 },
-  primaryButtonText: { color: colors.white, fontFamily: fonts.bold, fontSize: 15 },
   confirmationBox: { flex: 1, justifyContent: 'center', padding: 28 },
   confirmationTitle: { fontSize: 22, fontFamily: fonts.bold, color: colors.primary, marginBottom: 12, textAlign: 'center' },
   confirmationMessage: { fontSize: 16, fontFamily: fonts.regular, color: colors.text, textAlign: 'center', lineHeight: 22 },
@@ -263,7 +254,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    backgroundColor: colors.dangerSoft,
+    backgroundColor: colors.panel,
+    borderWidth: 1,
+    borderColor: colors.border,
     borderRadius: 12,
     padding: 16,
     marginBottom: 10,
@@ -278,6 +271,6 @@ const styles = StyleSheet.create({
   },
   conceptLabel: { fontSize: 15, fontFamily: fonts.semiBold, color: colors.text },
   conceptMeta: { fontSize: 12, fontFamily: fonts.regular, color: colors.muted, marginTop: 2 },
-  conceptAmount: { fontSize: 15, fontFamily: fonts.bold, color: colors.danger },
+  conceptAmount: { fontSize: 15, fontFamily: fonts.bold, color: colors.text },
   emptyText: { color: colors.muted, fontFamily: fonts.regular, fontSize: 13, marginTop: 8 },
 });

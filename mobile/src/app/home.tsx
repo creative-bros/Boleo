@@ -2,7 +2,6 @@ import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  Modal,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -14,6 +13,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { apiRequest } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { colors, fonts } from '../theme';
+import { ActionButton, EmptyState } from '../components/ui';
 import type { Cuenta, HistorialRow } from '../types';
 
 function money(value: number): string {
@@ -37,7 +37,6 @@ export default function HomeScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<TabKey>('vencidas');
-  const [menuOpen, setMenuOpen] = useState(false);
   const activeTabLabel = TABS.find((tab) => tab.key === activeTab)?.label ?? '';
 
   const load = useCallback(async () => {
@@ -92,71 +91,44 @@ export default function HomeScreen() {
         }
       >
         <View style={styles.header}>
-          <View>
+          <View style={styles.headerIdentity}>
+            <Text style={styles.eyebrow}>MI COMUNIDAD</Text>
             <Text style={styles.greeting}>Depto. {unit.unit_number}</Text>
             <Text style={styles.subGreeting}>{unit.condominium?.name ?? unit.condominio ?? ''}</Text>
           </View>
-          <Pressable onPress={handleLogout}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Cerrar sesión" style={styles.logoutButton} onPress={handleLogout}>
             <Text style={styles.logout}>Salir</Text>
           </Pressable>
         </View>
 
-        {error ? <Text style={styles.error}>{error}</Text> : null}
+        {error ? <View style={styles.errorBox}><Text accessibilityRole="alert" style={styles.error}>{error}</Text><ActionButton title="Volver a intentar" secondary onPress={() => { void load(); }} /></View> : null}
 
         {cuenta ? (
           <>
-            <View style={styles.summaryRow}>
-              <View style={[styles.summaryCard, styles.summaryCardDanger]}>
-                <Text style={styles.summaryLabel}>Adeudo</Text>
-                <Text style={styles.summaryValue}>{money(cuenta.resumen.adeudo)}</Text>
+            <View style={styles.balancePanel}>
+              <View style={styles.balanceHeading}>
+                <Text style={styles.balanceLabel}>Resta por pagar</Text>
+                <View style={styles.balanceBadge}><Text style={styles.balanceBadgeText}>{cuenta.resumen.al_corriente ? 'Al corriente' : 'Por pagar'}</Text></View>
               </View>
-              <View style={styles.summaryCard}>
-                <Text style={styles.summaryLabel}>Resta por pagar</Text>
-                <Text style={styles.summaryValue}>{money(cuenta.resumen.resta)}</Text>
+              <Text style={styles.balanceValue} adjustsFontSizeToFit numberOfLines={1}>{money(cuenta.resumen.resta)}</Text>
+              <Text style={styles.balanceHint}>Consulta tus cuotas y lleva el seguimiento de tus pagos.</Text>
+              <View style={styles.balanceDetails}>
+                <View style={styles.balanceDetail}><Text style={styles.detailLabel}>Adeudo</Text><Text style={styles.detailValue}>{money(cuenta.resumen.adeudo)}</Text></View>
+                <View style={styles.balanceDetail}><Text style={styles.detailLabel}>Pagado</Text><Text style={styles.detailValue}>{money(cuenta.resumen.pagado_total)}</Text></View>
               </View>
             </View>
-            <Text style={styles.summaryNote}>
-              Monto total: {money(cuenta.resumen.monto_total)} · Pagado: {money(cuenta.resumen.pagado_total)}
-            </Text>
+            <Text style={styles.summaryNote}>Monto total registrado: {money(cuenta.resumen.monto_total)}</Text>
+            <ActionButton title="Subir comprobante de pago" onPress={() => router.push('/upload')} />
+            <ActionButton title="Ver mis comprobantes" secondary onPress={() => router.push('/comprobantes')} />
 
-            <Pressable style={styles.uploadButton} onPress={() => router.push('/upload')}>
-              <Text style={styles.uploadButtonText}>Subir comprobante de pago</Text>
-            </Pressable>
-
-            <Pressable style={styles.secondaryButton} onPress={() => router.push('/comprobantes')}>
-              <Text style={styles.secondaryButtonText}>Ver mis comprobantes</Text>
-            </Pressable>
-
-            <Pressable style={styles.menuBar} onPress={() => setMenuOpen(true)}>
-              <Text style={styles.menuIcon}>☰</Text>
-              <Text style={styles.menuLabel}>{activeTabLabel}</Text>
-            </Pressable>
-
-            <Modal
-              visible={menuOpen}
-              transparent
-              animationType="fade"
-              onRequestClose={() => setMenuOpen(false)}
-            >
-              <Pressable style={styles.menuOverlay} onPress={() => setMenuOpen(false)}>
-                <View style={styles.menuSheet}>
-                  {TABS.map((tab) => (
-                    <Pressable
-                      key={tab.key}
-                      style={[styles.menuOption, activeTab === tab.key ? styles.menuOptionActive : null]}
-                      onPress={() => {
-                        setActiveTab(tab.key);
-                        setMenuOpen(false);
-                      }}
-                    >
-                      <Text style={activeTab === tab.key ? styles.menuOptionTextActive : styles.menuOptionText}>
-                        {tab.label}
-                      </Text>
-                    </Pressable>
-                  ))}
-                </View>
-              </Pressable>
-            </Modal>
+            <View style={styles.sectionHeading}><Text style={styles.sectionTitle}>Mis movimientos</Text><Text style={styles.sectionCount}>{cuenta[activeTab].length}</Text></View>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabs}>
+              {TABS.map((tab) => (
+                <Pressable key={tab.key} accessibilityRole="tab" accessibilityState={{ selected: activeTab === tab.key }} onPress={() => setActiveTab(tab.key)} style={[styles.tab, activeTab === tab.key && styles.tabActive]}>
+                  <Text style={[styles.tabText, activeTab === tab.key && styles.tabTextActive]}>{tab.label}</Text>
+                </Pressable>
+              ))}
+            </ScrollView>
 
             <View style={styles.section}>
               {cuenta[activeTab].map((row: HistorialRow, index: number) => (
@@ -174,7 +146,7 @@ export default function HomeScreen() {
                 </View>
               ))}
               {cuenta[activeTab].length === 0 ? (
-                <Text style={styles.emptyText}>No hay movimientos en esta categoría.</Text>
+                <EmptyState title={`Sin cuotas ${activeTab === 'historial' ? 'en el historial' : activeTabLabel.toLowerCase()}`} message="Aquí aparecerán los movimientos registrados por tu administración." />
               ) : null}
             </View>
           </>
@@ -187,71 +159,41 @@ export default function HomeScreen() {
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.bg },
   safeCenter: { flex: 1, backgroundColor: colors.bg, justifyContent: 'center', alignItems: 'center' },
-  container: { padding: 20 },
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 },
-  greeting: { fontSize: 22, fontFamily: fonts.bold, color: colors.primary },
-  subGreeting: { fontSize: 14, fontFamily: fonts.regular, color: colors.muted },
-  logout: { color: colors.danger, fontFamily: fonts.semiBold },
-  error: { color: colors.danger, fontFamily: fonts.medium, marginBottom: 12 },
-  summaryRow: { flexDirection: 'row', gap: 12 },
-  summaryCard: { flex: 1, backgroundColor: colors.panel, borderRadius: 14, padding: 16, elevation: 1 },
-  summaryCardDanger: { backgroundColor: colors.dangerSoft },
-  summaryLabel: { fontSize: 13, fontFamily: fonts.medium, color: colors.muted },
-  summaryValue: { fontSize: 22, fontFamily: fonts.bold, color: colors.primary, marginTop: 4 },
-  summaryNote: { fontSize: 12, fontFamily: fonts.regular, color: colors.muted, marginTop: 10 },
-  uploadButton: { backgroundColor: colors.primary, borderRadius: 12, paddingVertical: 14, alignItems: 'center', marginTop: 20 },
-  uploadButtonText: { color: colors.white, fontFamily: fonts.bold, fontSize: 15 },
-  secondaryButton: {
-    backgroundColor: colors.panel,
-    borderRadius: 12,
-    paddingVertical: 14,
-    alignItems: 'center',
-    marginTop: 10,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  secondaryButtonText: { color: colors.primary, fontFamily: fonts.semiBold, fontSize: 14 },
-  menuBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    backgroundColor: colors.panel,
-    borderRadius: 12,
-    paddingVertical: 12,
-    paddingHorizontal: 14,
-    marginTop: 24,
-  },
-  menuIcon: { fontSize: 18, color: colors.primary },
-  menuLabel: { fontSize: 15, fontFamily: fonts.bold, color: colors.text },
-  menuOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'center', padding: 24 },
-  menuSheet: { backgroundColor: colors.white, borderRadius: 16, overflow: 'hidden' },
-  menuOption: { paddingVertical: 16, paddingHorizontal: 20, borderBottomWidth: 1, borderBottomColor: colors.border },
-  menuOptionActive: { backgroundColor: colors.primarySoft },
-  menuOptionText: { fontSize: 15, fontFamily: fonts.medium, color: colors.text },
-  menuOptionTextActive: { fontSize: 15, fontFamily: fonts.bold, color: colors.primary },
-  section: { marginTop: 18 },
-  sectionTitle: { fontSize: 16, fontFamily: fonts.bold, color: colors.text, marginBottom: 10 },
-  rowCard: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    backgroundColor: colors.panel,
-    borderRadius: 10,
-    padding: 14,
-    marginBottom: 8,
-  },
-  rowCardVencida: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    backgroundColor: colors.dangerSoft,
-    borderRadius: 10,
-    padding: 14,
-    marginBottom: 8,
-  },
-  rowConcept: { fontSize: 14, fontFamily: fonts.semiBold, color: colors.text },
-  rowStatus: { fontSize: 12, fontFamily: fonts.regular, color: colors.muted, marginTop: 2 },
-  rowAmount: { fontSize: 14, fontFamily: fonts.bold, color: colors.success },
-  rowAmountDanger: { fontSize: 14, fontFamily: fonts.bold, color: colors.danger },
-  emptyText: { color: colors.muted, fontFamily: fonts.regular, fontSize: 13 },
+  container: { padding: 22, paddingBottom: 40, width: '100%', maxWidth: 640, alignSelf: 'center' },
+  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginBottom: 26 },
+  headerIdentity: { flex: 1 },
+  eyebrow: { fontSize: 10, letterSpacing: 1.6, fontFamily: fonts.semiBold, color: colors.muted, marginBottom: 6 },
+  greeting: { fontSize: 26, letterSpacing: -0.8, fontFamily: fonts.semiBold, color: colors.text },
+  subGreeting: { fontSize: 12, fontFamily: fonts.regular, color: colors.muted, marginTop: 4 },
+  logoutButton: { minHeight: 44, paddingHorizontal: 14, justifyContent: 'center', borderWidth: 1, borderColor: colors.border, borderRadius: 10 },
+  logout: { color: colors.muted, fontSize: 12, fontFamily: fonts.medium },
+  errorBox: { marginBottom: 20 },
+  error: { color: colors.danger, fontFamily: fonts.medium, fontSize: 13 },
+  balancePanel: { backgroundColor: colors.primaryStrong, padding: 24, borderRadius: 22 },
+  balanceHeading: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
+  balanceLabel: { color: '#d0e6df', fontFamily: fonts.medium, fontSize: 13 },
+  balanceBadge: { backgroundColor: '#285a50', borderRadius: 7, paddingHorizontal: 9, paddingVertical: 5 },
+  balanceBadgeText: { color: '#edf8f2', fontFamily: fonts.medium, fontSize: 10 },
+  balanceValue: { fontSize: 38, letterSpacing: -1.4, fontFamily: fonts.semiBold, color: colors.white, marginTop: 16, fontVariant: ['tabular-nums'] },
+  balanceHint: { color: '#d0e6df', fontFamily: fonts.regular, fontSize: 12, lineHeight: 19, marginTop: 4 },
+  balanceDetails: { flexDirection: 'row', flexWrap: 'wrap', gap: 20, borderTopWidth: 1, borderColor: '#37665c', paddingTop: 18, marginTop: 22 },
+  balanceDetail: { flexGrow: 1, flexBasis: 100 },
+  detailLabel: { color: '#d0e6df', fontFamily: fonts.regular, fontSize: 11 },
+  detailValue: { color: colors.white, fontFamily: fonts.medium, fontSize: 16, marginTop: 4, fontVariant: ['tabular-nums'] },
+  summaryNote: { fontSize: 11, lineHeight: 18, fontFamily: fonts.regular, color: colors.muted, marginTop: 12, marginBottom: 10 },
+  sectionHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 30, marginBottom: 14 },
+  sectionTitle: { fontSize: 18, fontFamily: fonts.semiBold, color: colors.text },
+  sectionCount: { fontFamily: fonts.medium, color: colors.muted, fontSize: 13 },
+  tabs: { gap: 8, paddingBottom: 4 },
+  tab: { paddingVertical: 12, paddingHorizontal: 15, borderRadius: 10, backgroundColor: colors.panel, borderWidth: 1, borderColor: colors.border, minHeight: 44 },
+  tabActive: { backgroundColor: colors.primarySoft, borderColor: colors.primary },
+  tabText: { fontFamily: fonts.medium, fontSize: 12, color: colors.muted },
+  tabTextActive: { color: colors.primaryStrong },
+  section: { marginTop: 14 },
+  rowCard: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12, backgroundColor: colors.panel, borderRadius: 12, padding: 16, marginBottom: 8, borderWidth: 1, borderColor: colors.border },
+  rowCardVencida: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12, backgroundColor: colors.panel, borderRadius: 12, padding: 16, marginBottom: 8, borderWidth: 1, borderColor: colors.border, borderLeftWidth: 3, borderLeftColor: colors.danger },
+  rowConcept: { fontSize: 13, fontFamily: fonts.semiBold, color: colors.text },
+  rowStatus: { fontSize: 11, fontFamily: fonts.regular, color: colors.muted, marginTop: 4 },
+  rowAmount: { fontSize: 13, fontFamily: fonts.semiBold, color: colors.success, fontVariant: ['tabular-nums'] },
+  rowAmountDanger: { fontSize: 13, fontFamily: fonts.semiBold, color: colors.danger, fontVariant: ['tabular-nums'] },
 });

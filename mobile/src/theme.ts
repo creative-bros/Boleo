@@ -1,17 +1,17 @@
 export const colors = {
-  bg: '#f2f7f5',
+  bg: '#f4f6f5',
   panel: '#ffffff',
-  border: '#dbe9e6',
+  border: '#dce4e1',
   text: '#152b2a',
-  muted: '#6d817d',
+  muted: '#5d706a',
   primary: '#1c5852',
   primaryStrong: '#0b3f3a',
   primarySoft: '#e5f2ef',
-  success: '#1f9d55',
+  success: '#167544',
   successStrong: '#13733c',
-  danger: '#d64545',
+  danger: '#b93c3c',
   dangerSoft: 'rgba(214, 69, 69, 0.12)',
-  warning: '#f4a940',
+  warning: '#855b12',
   white: '#ffffff',
 };
 

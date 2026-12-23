@@ -1,9 +1,10 @@
 import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { apiRequest } from '../api/client';
 import { colors, fonts } from '../theme';
+import { ActionButton, PageHeader, EmptyState } from '../components/ui';
 import type { Comprobante } from '../types';
 
 const STATUS_LABELS: Record<Comprobante['status'], string> = {
@@ -64,12 +65,7 @@ export default function ComprobantesScreen() {
           />
         }
       >
-        <Pressable onPress={() => router.back()}>
-          <Text style={styles.back}>‹ Volver</Text>
-        </Pressable>
-
-        <Text style={styles.title}>Mis comprobantes</Text>
-        <Text style={styles.subtitle}>Historial de lo que has subido y su resultado.</Text>
+        <PageHeader title="Mis comprobantes" subtitle="Sigue la revisión y aplicación de cada pago." onBack={() => router.back()} />
 
         {error ? <Text style={styles.error}>{error}</Text> : null}
 
@@ -107,7 +103,7 @@ export default function ComprobantesScreen() {
             ))}
 
             {comprobantes.length === 0 ? (
-              <Text style={styles.emptyText}>Aún no has subido ningún comprobante.</Text>
+              <View><EmptyState title="Tu historial empieza aquí" message="Cuando envíes un comprobante, podrás consultar aquí su estado y las notas de tu administración." /><ActionButton title="Subir comprobante" onPress={() => router.push('/upload')} /></View>
             ) : null}
           </>
         )}
@@ -118,25 +114,25 @@ export default function ComprobantesScreen() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.bg },
-  container: { padding: 20 },
+  container: { padding: 22, paddingBottom: 40, maxWidth: 640, width: '100%', alignSelf: 'center' },
   back: { color: colors.primary, fontFamily: fonts.semiBold, marginBottom: 20 },
   title: { fontSize: 22, fontFamily: fonts.bold, color: colors.text, marginBottom: 6 },
   subtitle: { fontSize: 14, fontFamily: fonts.regular, color: colors.muted, marginBottom: 20 },
   error: { color: colors.danger, fontFamily: fonts.medium, marginBottom: 14 },
   card: {
     backgroundColor: colors.panel,
-    borderRadius: 12,
-    padding: 16,
+    borderRadius: 16,
+    padding: 20,
     marginBottom: 12,
     borderWidth: 1,
     borderColor: colors.border,
   },
-  cardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
+  cardHeader: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 14 },
   cardConcepto: { fontSize: 15, fontFamily: fonts.semiBold, color: colors.text, flex: 1, marginRight: 10 },
-  cardMensaje: { fontSize: 13, fontFamily: fonts.regular, color: colors.text, marginBottom: 4 },
+  cardMensaje: { fontSize: 13, lineHeight: 21, fontFamily: fonts.regular, color: colors.text, marginBottom: 8 },
   cardMotivo: { fontSize: 13, fontFamily: fonts.medium, color: colors.danger, marginBottom: 4 },
   cardMeta: { fontSize: 12, fontFamily: fonts.regular, color: colors.muted, marginTop: 4 },
-  badge: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
+  badge: { borderRadius: 7, paddingHorizontal: 10, paddingVertical: 4 },
   badgeText: { fontSize: 11, fontFamily: fonts.bold, color: colors.white },
   badgeWarning: { backgroundColor: colors.warning },
   badgeSuccess: { backgroundColor: colors.success },

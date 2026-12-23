@@ -1,20 +1,21 @@
 @extends('layouts.boleo', ['title' => 'Boleo | Portal'])
 
 @section('content')
+    <a class="skip-link" href="#portal-content">Ir al contenido</a>
     <div class="portal-shell">
         <aside class="sidebar">
             <div class="sidebar__brand">
                 <img class="sidebar__logo-image" src="{{ asset('img/brand/logo-positive-compact.png') }}?v={{ filemtime(public_path('img/brand/logo-positive-compact.png')) }}" alt="Boleo Administradora">
             </div>
 
-            <nav class="sidebar__nav">
+            <nav class="sidebar__nav" aria-label="Navegación principal">
                 @foreach ($navigation as $group)
                     <section class="sidebar__section">
                         <div class="sidebar__section-header">{{ $group['section'] }}</div>
                         <div class="sidebar__section-links">
                             @foreach ($group['items'] as $item)
                                 @php($isActiveNavigationItem = $page === $item['key'])
-                                <a href="{{ route($item['route']) }}" class="nav-link {{ $isActiveNavigationItem ? 'is-active' : '' }}">
+                                <a href="{{ route($item['route']) }}" class="nav-link {{ $isActiveNavigationItem ? 'is-active' : '' }}" @if ($isActiveNavigationItem) aria-current="page" @endif>
                                     <div class="nav-link__content">
                                         <span class="nav-link__label">
                                             {{ $item['label'] }}
@@ -44,31 +45,34 @@
             </form>
         </aside>
 
-        <main class="portal-main">
+        <main class="portal-main" id="portal-content">
             <nav class="mobile-nav" aria-label="Navegación principal">
                 <div class="mobile-nav__brand">
                     <img class="mobile-nav__logo-image" src="{{ asset('img/brand/logo-positive-compact.png') }}?v={{ filemtime(public_path('img/brand/logo-positive-compact.png')) }}" alt="Boleo Administradora">
                 </div>
-                <div class="mobile-nav__links">
-                    @foreach ($navigation as $group)
-                        @foreach ($group['items'] as $item)
-                            @php($isActiveNavigationItem = $page === $item['key'])
-                            <a href="{{ route($item['route']) }}" class="mobile-nav__link {{ $isActiveNavigationItem ? 'is-active' : '' }}">
-                                {{ $item['label'] }}
-                                @if (array_key_exists('badge', $item))
-                                    <span class="nav-link__dot" data-nav-dot-mobile="{{ $item['key'] }}" data-count="{{ $item['badge'] ?? 0 }}" @if (($item['badge'] ?? 0) <= 0) hidden @endif></span>
+                <details class="mobile-menu">
+                    <summary>Explorar secciones <span aria-hidden="true">⌄</span></summary>
+                    <div class="mobile-nav__links">
+                        @foreach ($navigation as $group)
+                            @foreach ($group['items'] as $item)
+                                @php($isActiveNavigationItem = $page === $item['key'])
+                                <a href="{{ route($item['route']) }}" class="mobile-nav__link {{ $isActiveNavigationItem ? 'is-active' : '' }}">
+                                    {{ $item['label'] }}
+                                    @if (array_key_exists('badge', $item))
+                                        <span class="nav-link__dot" data-nav-dot-mobile="{{ $item['key'] }}" data-count="{{ $item['badge'] ?? 0 }}" @if (($item['badge'] ?? 0) <= 0) hidden @endif></span>
+                                    @endif
+                                </a>
+                                @if ($isActiveNavigationItem && ! empty($item['children']))
+                                    @foreach ($item['children'] as $child)
+                                        <a href="{{ $child['href'] }}" class="mobile-nav__link mobile-nav__link--sub">
+                                            {{ $child['label'] }}
+                                        </a>
+                                    @endforeach
                                 @endif
-                            </a>
-                            @if ($isActiveNavigationItem && ! empty($item['children']))
-                                @foreach ($item['children'] as $child)
-                                    <a href="{{ $child['href'] }}" class="mobile-nav__link mobile-nav__link--sub">
-                                        {{ $child['label'] }}
-                                    </a>
-                                @endforeach
-                            @endif
+                            @endforeach
                         @endforeach
-                    @endforeach
-                </div>
+                    </div>
+                </details>
                 <form method="POST" action="{{ route('logout') }}" class="mobile-nav__logout-form" data-logout-form>
                     @csrf
                     <button type="submit" class="mobile-nav__logout" data-logout-button>Cerrar sesión</button>
@@ -92,7 +96,7 @@
                         @if (request()->has('edit_user'))
                             <input type="hidden" name="edit_user" value="{{ request('edit_user') }}">
                         @endif
-                        <input class="search-pill search-pill--input" type="search" name="q" value="{{ $searchQuery }}" placeholder="Buscar unidades, pagos o reportes...">
+                        <input class="search-pill search-pill--input" type="search" name="q" value="{{ $searchQuery }}" placeholder="Buscar en Boleo…" aria-label="Buscar unidades, pagos o reportes">
                     </form>
                     <div class="user-pill">{{ $currentUser?->name }} · {{ $currentUser?->roleLabel() ?? ($canManage ? 'Administrador' : 'Auxiliar') }}</div>
                 </div>

@@ -8,22 +8,22 @@
 
             <div class="auth-brand__content">
                 <div class="brand-mark">
-                    <img class="brand-mark__logo" src="{{ asset('img/brand/logo-negative.png') }}?v={{ filemtime(public_path('img/brand/logo-negative.png')) }}" alt="Boleo Administradora">
+                    <img class="brand-mark__logo" src="{{ asset('img/brand/logo-white-transparent.png') }}?v={{ filemtime(public_path('img/brand/logo-white-transparent.png')) }}" alt="Boleo Administradora">
                 </div>
 
                 <div class="auth-copy">
-                    <h2>La excelencia en la administración de su comunidad.</h2>
-                    <p>Gestionamos el bienestar de miles de familias con tecnología intuitiva, transparencia total y una operación centralizada.</p>
+                    <h2>Tu comunidad, bien administrada.</h2>
+                    <p>Residentes, pagos y operación diaria. Todo lo que necesitas para cuidar tu comunidad, en un solo lugar.</p>
                 </div>
 
                 <div class="auth-metrics">
                     <div>
-                        <strong>2.5k+</strong>
-                        <span>Condominios</span>
+                        <strong>Comunidad</strong>
+                        <span>Personas y espacios</span>
                     </div>
                     <div>
-                        <strong>99.9%</strong>
-                        <span>Uptime</span>
+                        <strong>Claridad</strong>
+                        <span>Pagos y seguimiento</span>
                     </div>
                 </div>
             </div>
@@ -34,7 +34,7 @@
                 <div class="auth-card__header">
                     <p class="eyebrow">Bienvenido de nuevo</p>
                     <h2>Portal de Administración</h2>
-                    <p>Ingrese sus credenciales para acceder al entorno operativo de Boleo.</p>
+                    <p>Ingresa a tu espacio de trabajo.</p>
                 </div>
 
                 <form id="loginForm" class="auth-form" method="POST" action="{{ route('authenticate') }}" autocomplete="on">
